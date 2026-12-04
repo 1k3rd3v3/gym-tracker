@@ -1,4 +1,4 @@
-# Gym 100
+# Gym Tracker
 
 App web instalable (PWA) para entrenar con **mancuernas y banco** hacia un objetivo de **100 kg en press de banca**. Diseño claro con rojo y modo oscuro (automático, claro u oscuro).
 

@@ -21,7 +21,7 @@ view("mas", () => {
       <button class="li" data-go="mas/ayuda"><span class="ic">${ICON.help}</span><span class="t">Cómo funciona<small>Los algoritmos y la ciencia detrás</small></span><span class="tr">${ICON.chev}</span></button>
     </div></section>
     ${section("Apariencia", `<div class="seg">${[["auto", "Automático"], ["light", "Claro"], ["dark", "Oscuro"]].map(([k, v]) => `<button data-act="settheme" data-t="${k}" aria-pressed="${k === t}">${v}</button>`).join("")}</div>`)}
-    <p class="xs dim" style="text-align:center;margin-top:26px">Gym 100 · v2 · tus datos solo viven en este móvil</p>`;
+    <p class="xs dim" style="text-align:center;margin-top:26px">Gym Tracker · v2 · tus datos solo viven en este móvil</p>`;
   return { html };
 });
 on("settheme", async (el) => { applyTheme(el.dataset.t); await saveCfg({ tema: el.dataset.t }); render(); });
@@ -96,15 +96,15 @@ function libInfo(name) {
 on("sw", async (el) => { const k = el.dataset.k; await saveCfg({ [k]: !S.cfg[k] }); el.setAttribute("aria-checked", String(!!S.cfg[k])); });
 on("dia", async (el) => { const d = Number(el.dataset.d); const s = new Set(S.cfg.dias || []); s.has(d) ? s.delete(d) : s.add(d); const dias = [...s].sort(); await saveCfg({ dias, dps: Math.max(1, dias.length) }); render(); });
 on("export", async () => {
-  const data = await db.exportAll(); const name = `gym100-${hoy()}.json`; const file = new File([JSON.stringify(data)], name, { type: "application/json" });
+  const data = await db.exportAll(); const name = `gym-tracker-${hoy()}.json`; const file = new File([JSON.stringify(data)], name, { type: "application/json" });
   let shared = false;
-  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Copia de Gym 100" }); shared = true; } } catch (e) { if (e.name === "AbortError") return; }
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Copia de Gym Tracker" }); shared = true; } } catch (e) { if (e.name === "AbortError") return; }
   if (!shared) { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
   S.meta = { ...S.meta, lastBackup: new Date().toISOString() }; await db.setKv("meta", S.meta); render(); toast("<b>Copia exportada.</b> Guárdala en un sitio seguro.");
 });
 async function importFile(f) {
   if (!f) return;
-  try { const data = JSON.parse(await f.text()); if (!data || data.app !== "gym100") throw new Error("El archivo no es una copia de Gym 100.");
+  try { const data = JSON.parse(await f.text()); if (!data || data.app !== "gym100") throw new Error("El archivo no es una copia de Gym Tracker.");
     confirmSheet("¿Importar esta copia?", `Contiene ${data.sesiones.length} sesiones (copia del ${(data.exportado || "").slice(0, 10)}). Sustituye todos los datos actuales de este móvil.`, "Importar", async () => { await db.importAll(data); await load(); applyTheme(S.cfg.tema || "auto"); S.dayIdx = null; go("inicio"); toast("<b>Copia importada.</b>"); }, true);
   } catch (e) { toast(esc(e.message || "No se pudo leer el archivo.")); }
 }

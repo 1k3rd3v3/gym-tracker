@@ -1,5 +1,5 @@
 // Service worker: guarda la app para que abra al instante y sin conexión (los datos viven en IndexedDB).
-const VERSION = "gym100-v2";
+const VERSION = "gymtracker-v3";
 const FILES = ["./", "index.html", "manifest.webmanifest", "css/app.css", "fonts/jakarta.css", "fonts/jakarta-latin.woff2", "fonts/jakarta-latin-ext.woff2",
   "vendor/chart.umd.min.js", "js/app.js", "js/core.js", "js/ui.js", "js/algo.js", "js/data.js", "js/db.js", "js/demo.js",
   "js/inicio.js", "js/entreno.js", "js/editor.js", "js/progreso.js", "js/plan.js", "js/mas.js",

@@ -43,7 +43,7 @@ export const db = {
     return { app: "gym100", version: 1, exportado: new Date().toISOString(), kv: kv.filter((x) => x.k !== "draft"), sesiones, cuerpo };
   },
   async importAll(data) {
-    if (!data || data.app !== "gym100" || !Array.isArray(data.sesiones)) throw new Error("El archivo no es una copia de Gym 100.");
+    if (!data || data.app !== "gym100" || !Array.isArray(data.sesiones)) throw new Error("El archivo no es una copia de Gym Tracker.");
     await Promise.all([this.clear("kv"), this.clear("sesiones"), this.clear("cuerpo")]);
     await this.putMany("kv", data.kv || []); await this.putMany("sesiones", data.sesiones); await this.putMany("cuerpo", data.cuerpo || []);
   },

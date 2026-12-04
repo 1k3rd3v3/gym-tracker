@@ -64,7 +64,7 @@ on("pickday", (el) => { S.dayIdx = Number(el.dataset.i); render(); });
 
 // ── Bienvenida y configuración inicial ──
 function welcome() {
-  return { html: `${appbar("Gym 100", "Mancuernas, banco y un objetivo: 100 kg en press de banca.")}
+  return { html: `${appbar("Gym Tracker", "Mancuernas, banco y un objetivo: 100 kg en press de banca.")}
   <section class="section"><div class="card hero"><div class="row" style="gap:16px;position:relative;z-index:1">${ring(0.72, 84, 9, "", "#fff", "rgba(255,255,255,.25)")}
     <div><h3 style="font-size:19px">Tu entrenador de bolsillo</h3><p class="muted sm" style="line-height:1.5;margin:6px 0 0">Calcula la carga de cada serie, la ajusta según cómo te salga y planifica tu volumen y tu camino a los 100 kg.</p></div></div></div></section>
   <section class="section"><button class="btn block" data-act="setup">Empezar</button><button class="btn sec block" data-act="demo">Ver con datos de ejemplo</button>
