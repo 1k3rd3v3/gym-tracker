@@ -5,31 +5,35 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Gym 100</title>
   <meta name="description" content="Entrena con mancuernas y banco hacia tu objetivo de 100 kg en press de banca.">
-  <meta name="theme-color" content="#050506">
-  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#F7F2F1" id="themeColor">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/favicon-64.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="fonts/montserrat.css">
+  <script>
+    // Tema antes de pintar: auto (sistema), claro u oscuro.
+    (function () { try { var t = localStorage.getItem("gym100-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      var dark = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.getElementById("themeColor").content = dark ? "#0C0A0B" : "#F7F2F1"; } catch (e) {} })();
+  </script>
+  <link rel="stylesheet" href="fonts/jakarta.css">
   <link rel="stylesheet" href="css/app.css">
   <script src="vendor/chart.umd.min.js" defer></script>
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
-  <div class="glow" aria-hidden="true"></div>
-  <main class="app" id="app" aria-live="polite">
-    <div class="empty">Cargando…</div>
-  </main>
-  <nav class="nav" id="nav" aria-label="Secciones">
-    <button data-go="hoy" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>Hoy</button>
-    <button data-go="progreso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="M5 15l4.5-4.5 3 3L19 7"/><path d="M15 7h4v4"/></svg>Progreso</button>
-    <button data-go="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg>Plan</button>
-    <button data-go="cuerpo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 10a4.5 4.5 0 0 1 7 0l-1.8 2.2h-3.4z"/></svg>Cuerpo</button>
-    <button data-go="mas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg>Más</button>
-  </nav>
+  <div class="bgfx" aria-hidden="true"></div>
+  <main class="app" id="app"><div class="empty">Cargando…</div></main>
+  <nav class="tabbar" aria-label="Secciones"><div class="in-bar">
+    <button class="t" data-go="inicio" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6h-6v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg>Inicio</button>
+    <button class="t" data-go="progreso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M5 15.5l4.5-4.5 3 3L19 7.5"/><path d="M15 7.5h4v4"/></svg>Progreso</button>
+    <button class="fab" data-act="train" aria-label="Entrenar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg><span class="live" id="fabLive" hidden></span></button>
+    <button class="t" data-go="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg>Plan</button>
+    <button class="t" data-go="mas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/></svg>Más</button>
+  </div></nav>
+  <div id="wk"></div>
   <div id="layer"></div>
 </body>
 </html>

@@ -20,7 +20,7 @@ export function makeDemo(hoy) {
         let series = descarga ? Math.max(1, Math.round(r.series / 2)) : r.series;
         let rir = r.rir + (descarga ? 2 : 0), rmin = r.rmin, rmax = r.rmax;
         let kg;
-        if (r.plan) { const p = PLAN_12[w % 12]; series = p[1]; rmin = p[2]; rmax = p[3]; rir = p[4]; const e = 33.2 * (1 + 0.012 * w); kg = Math.floor(e / (1 + (targetReps(rmin, rmax) + rir) / 30) / 2) * 2; }
+        if (r.prog === "plan") { const p = PLAN_12[w % 12]; series = p[1]; rmin = p[2]; rmax = p[3]; rir = p[4]; const e = 33.2 * (1 + 0.012 * w); kg = Math.floor(e / (1 + (targetReps(rmin, rmax) + rir) / 30) / 2) * 2; }
         else { const b = r.ex === BANCA ? 24 : (BASE[r.ex] || 10); const step = b >= 12 ? 2 : 1; kg = Math.max(step, Math.round(b * (1 + 0.012 * w) * (descarga ? 0.92 : 1) / step) * step); }
         let rep = Math.min(rmax, rmin + Math.floor((rmax - rmin) * (0.3 + 0.15 * (w % 4)) + rnd() * 1.6));
         const serie = [];
@@ -32,7 +32,7 @@ export function makeDemo(hoy) {
         vol += serie.reduce((a, x) => a + x.kg * x.reps * m, 0);
         sets.push({ ex: r.ex, series: serie });
       }
-      sesiones.push({ id: fecha + "_" + day.name.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase(), fecha, dia: day.name, sets, prs, vol: Math.round(vol), duracion: 55 + Math.round(rnd() * 20), demo: true });
+      sesiones.push({ id: fecha + "_" + day.name.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase(), fecha, dia: day.name, sets, prs, vol: Math.round(vol), duracion: 55 + Math.round(rnd() * 20), deload: descarga, demo: true });
     }
   }
   const cuerpo = [];

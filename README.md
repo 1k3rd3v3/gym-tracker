@@ -1,21 +1,23 @@
 # Gym 100
 
-App web instalable (PWA) para entrenar con **mancuernas y banco** hacia un objetivo de **100 kg en press de banca**.
+App web instalable (PWA) para entrenar con **mancuernas y banco** hacia un objetivo de **100 kg en press de banca**. Diseño claro con rojo y modo oscuro (automático, claro u oscuro).
 
-- **Hoy**: el día de rutina sugerido, la carga de cada serie calculada, series de calentamiento, registro con botones grandes (− / +) y temporizador de descanso automático con vibración.
-- **Autorregulación**: ajuste de carga según cómo llegas (sueño, energía, agujetas) y serie a serie según las repeticiones y el RIR reales.
-- **Plan 100 kg**: bloque de 12 semanas (acumulación, intensificación, realización y test) con descargas, cargas recalculadas cada semana y fecha estimada de llegada con su rango.
-- **Progreso**: 1RM estimado por semana, récords, volumen, series por músculo y detector de estancamiento con sugerencias.
-- **Cuerpo**: peso de tendencia (media exponencial de 7 días), ritmo semanal con consejo, FFMI y medidas.
-- **Datos propios**: todo se guarda en el móvil (IndexedDB) y funciona sin conexión. Se puede exportar o importar una copia (.json).
+- **Inicio**: próximo entreno con la carga de cada ejercicio, semana, press banca, volumen, peso y estado del mesociclo.
+- **Modo entreno** a pantalla completa: un ejercicio cada vez, calentamiento calculado, registro en línea con botones grandes, superseries, descanso automático con vibración y aviso, récords al momento y resumen al guardar.
+- **Motor de carga**: 1RM estimado con la tabla RIR/RPE y un **filtro de Kalman** (nivel + tendencia) por ejercicio; la carga se recalcula serie a serie según las reps y el RIR reales, y según cómo llegas ese día.
+- **Mesociclos autorregulados**: series por músculo que suben o bajan cada semana según el progreso, y descargas automáticas.
+- **Plan 100 kg**: bloque de 12 semanas y proyección con rendimientos decrecientes, rango de fechas y probabilidad de llegar a tiempo.
+- **Editor de rutina**: buscador de ejercicios con filtros, ficha con vista previa de la carga y del volumen, modelos de progresión (Auto RIR, doble progresión, Plan 100), superseries, arrastrar para ordenar, días y plantillas.
+- **Progreso**: fuerza por ejercicio con banda de error, detector de estancamiento, volumen, cuerpo (tendencia de peso, FFMI, medidas) e historial con asistencia.
+- **Datos propios**: todo se guarda en el móvil (IndexedDB) y funciona sin conexión. Copia exportable e importable (.json).
 
-Sin dependencias de compilación: HTML, CSS y JavaScript (módulos ES). Chart.js y la fuente Montserrat van incluidos en el repositorio.
+Sin dependencias de compilación: HTML, CSS y JavaScript (módulos ES). Chart.js y la fuente Plus Jakarta Sans van incluidos.
 
 ## Instalar en Android
-Abre la web en Chrome y toca **⋮ › Instalar aplicación**, o usa **Más › Instalar la app** dentro de la propia app.
+Abre la web en Chrome y toca **⋮ › Instalar aplicación**, o usa **Más › Instalar en el móvil**.
 
 ## Desarrollo
 ```bash
 python3 -m http.server 8000
 ```
-Abre http://localhost:8000. Al publicar cambios, sube el número de `VERSION` en `sw.js` para que los móviles descarguen la versión nueva.
+Abre http://localhost:8000. En local el service worker solo se activa con `?sw`. Al publicar cambios, sube `VERSION` en `sw.js` para que los móviles descarguen la versión nueva.
