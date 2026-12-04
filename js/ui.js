@@ -15,7 +15,7 @@ export function applyTheme(mode) {
   if (mode === "light" || mode === "dark") root.dataset.theme = mode; else delete root.dataset.theme;
   try { localStorage.setItem("gym100-theme", mode || "auto"); } catch (e) { /* sin almacenamiento */ }
   const dark = mode === "dark" || (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-  const m = document.getElementById("themeColor"); if (m) m.content = dark ? "#0C0A0B" : "#F7F2F1";
+  const m = document.getElementById("themeColor"); if (m) m.content = dark ? "#000000" : "#F2F2F3";
   return dark;
 }
 export const isDark = () => cssVar("color-scheme") === "dark";
@@ -68,9 +68,9 @@ function setup() {
     afterDatasetsDraw(ch) {
       ch.data.datasets.forEach((ds, i) => {
         if (!ds.halo) return; const pts = ch.getDatasetMeta(i).data.filter((p, j) => ds.data[j] != null); const p = pts[pts.length - 1]; if (!p) return;
-        const c = ch.ctx, red = cssVar("--red"), rgb = cssVar("--red-rgb");
+        const c = ch.ctx, red = cssVar("--accent"), rgb = cssVar("--accent-rgb");
         c.save(); c.beginPath(); c.arc(p.x, p.y, 10, 0, 7); c.fillStyle = `rgba(${rgb},0.22)`; c.fill();
-        c.beginPath(); c.arc(p.x, p.y, 5, 0, 7); c.fillStyle = cssVar("--surface-solid"); c.fill(); c.lineWidth = 3; c.strokeStyle = red; c.stroke(); c.restore();
+        c.beginPath(); c.arc(p.x, p.y, 5, 0, 7); c.fillStyle = cssVar("--card"); c.fill(); c.lineWidth = 3; c.strokeStyle = red; c.stroke(); c.restore();
       });
     },
   });
@@ -80,9 +80,9 @@ function themeDefaults() {
   C.defaults.color = cssVar("--muted");
   Object.assign(C.defaults.plugins.tooltip, { backgroundColor: cssVar("--text"), titleColor: cssVar("--bg"), bodyColor: cssVar("--bg") });
 }
-export const col = () => ({ red: cssVar("--red"), rgb: cssVar("--red-rgb"), red2: cssVar("--red-2"), grid: cssVar("--grid"), muted: cssVar("--muted"), dim: cssVar("--dim"), text: cssVar("--text"), track: cssVar("--track") });
-export const grad = (a = 0.25) => (ctx) => { const { chart } = ctx; const ar = chart.chartArea; if (!ar) return "transparent"; const rgb = cssVar("--red-rgb"); const g = chart.ctx.createLinearGradient(0, ar.top, 0, ar.bottom); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`); return g; };
-export const line = (data, o = {}) => { const c = col(); return Object.assign({ data, borderColor: c.red, borderWidth: 3, tension: 0.38, cubicInterpolationMode: "monotone", pointRadius: 0, pointHoverRadius: 5, spanGaps: true, glow: `rgba(${c.rgb},0.35)`, halo: true, fill: false }, o); };
+export const col = () => ({ red: cssVar("--accent"), rgb: cssVar("--accent-rgb"), ink: cssVar("--chart-line"), inkRgb: cssVar("--chart-fill"), red2: cssVar("--dim"), grid: cssVar("--grid"), muted: cssVar("--muted"), dim: cssVar("--dim"), text: cssVar("--text"), track: cssVar("--track"), card3: cssVar("--card-3") });
+export const grad = (a = 0.25) => (ctx) => { const { chart } = ctx; const ar = chart.chartArea; if (!ar) return "transparent"; const rgb = cssVar("--chart-fill"); const g = chart.ctx.createLinearGradient(0, ar.top, 0, ar.bottom); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`); return g; };
+export const line = (data, o = {}) => { const c = col(); return Object.assign({ data, borderColor: c.ink, borderWidth: 2.5, tension: 0.38, cubicInterpolationMode: "monotone", pointRadius: 0, pointHoverRadius: 5, spanGaps: true, halo: true, fill: false }, o); };
 export const axY = (u = "", o = {}) => Object.assign({ grid: { color: cssVar("--grid"), drawTicks: false }, border: { display: false }, ticks: { padding: 8, maxTicksLimit: 5, callback: (v) => fmt(v, Number.isInteger(v) ? 0 : 1) + u } }, o);
 export const axX = (o = {}) => Object.assign({ grid: { display: false }, border: { display: false }, ticks: { maxTicksLimit: 5, maxRotation: 0, autoSkipPadding: 14 } }, o);
 export function chart(id, cfg) {
@@ -92,7 +92,7 @@ export function chart(id, cfg) {
   const c = new window.Chart(cv, cfg); charts.set(id, c); return c;
 }
 export function destroyCharts() { charts.forEach((c) => c.destroy()); charts.clear(); }
-export function ring(pct, size = 150, stroke = 12, inner = "", color = "var(--red)", track = "var(--track)") {
+export function ring(pct, size = 150, stroke = 12, inner = "", color = "var(--fill)", track = "var(--track)") {
   const r = (size - stroke) / 2, C = 2 * Math.PI * r, off = C * (1 - Math.max(0, Math.min(1, pct)));
   return `<div class="ringwrap" style="width:${size}px;height:${size}px"><svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" style="transform:rotate(-90deg)" aria-hidden="true">
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${track}" stroke-width="${stroke}"/>
@@ -113,4 +113,14 @@ export const ICON = {
   trash: I('<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>'), copy: I('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>'),
   swap: I('<path d="M7 4 4 7l3 3M4 7h13M17 20l3-3-3-3M20 17H7"/>'), up: I('<path d="M12 19V5M6 11l6-6 6 6"/>'), down: I('<path d="M12 5v14M6 13l6 6 6-6"/>'),
   play: I('<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>'), dumb: I('<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/>'),
+  clock: I('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'), layers: I('<path d="M12 3.5 3.5 8 12 12.5 20.5 8z"/><path d="M3.5 12.5 12 17l8.5-4.5"/><path d="M3.5 16.5 12 21l8.5-4.5"/>', 1.8),
+  kgw: I('<path d="M7 9h10l2 11H5z"/><circle cx="12" cy="6" r="2.5"/>'), person: I('<circle cx="12" cy="7" r="3.2"/><path d="M12 10.5v5M8 13l4-2 4 2M9.5 21l2.5-5.5 2.5 5.5"/>'),
+  cam: I('<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.6-2h4.2l1.6 2h1.8A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.6"/>'),
+  sync: I('<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20.5V16h-4.5"/>'),
+  bolt: I('<path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/>'), joint: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M5 7l5 3.2M14 13.8 19 17"/>'),
+  muscle: I('<path d="M4 15c2-5 5-8 8-8 2 0 3 1.5 3 3 2.5-1 5.5 0 5.5 3.5S17 19 12.5 19H6c-1.4 0-2.5-1.6-2-4z"/>'), brain: I('<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a2.5 2.5 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/>', 1.8),
+  trend: I('<path d="M4 18 10 12l3.5 3.5L20 8"/><path d="M15 8h5v5"/>'), curve: I('<path d="M3.5 19c3-11 6-14 8.5-14s5.5 3 8.5 14"/><path d="M3.5 19h17" stroke-dasharray="2 3"/>'),
+  eye: I('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>'), a11y: I('<circle cx="12" cy="4.5" r="2"/><path d="M5 8.5l7 1.5 7-1.5M12 10v5M9 21l3-6 3 6"/>'),
+  vol: I('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>'), mute: I('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'),
+  phone: I('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>'), scale: I('<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8 10a5 5 0 0 1 8 0l-2 2.5h-4z"/>'),
 };

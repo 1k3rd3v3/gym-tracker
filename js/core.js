@@ -5,15 +5,17 @@ import { db } from "./db.js";
 import { $, $$, esc, destroyCharts, applyTheme, ICON } from "./ui.js";
 
 export const S = {
-  cfg: { ...DEFAULT_CFG }, rutina: null, extra: [], sesiones: [], cuerpo: [], draft: null, meta: {},
-  view: "inicio", tab: {}, sub: null, dayIdx: null, ui: {}, installEvt: null,
-  _sets: null, _k: {}, _meso: null,
+  cfg: { ...DEFAULT_CFG }, rutina: null, extra: [], sesiones: [], cuerpo: [], diario: [], draft: null, meta: {}, fatCal: null, vbt: {}, curvas: {},
+  view: "hoy", tab: {}, sub: null, dayIdx: null, ui: {}, installEvt: null,
+  _sets: null, _k: {}, _meso: null, _ev: null, _fat: null, _plat: null,
 };
 export const hoy = () => A.todayIso();
 export const sets = () => (S._sets ||= A.flatSets(S.sesiones, S.extra));
 export const kcache = () => S._k;
 export const kf = (ex) => (S._k[ex] !== undefined ? S._k[ex] : (S._k[ex] = A.kalman(ex, sets(), hoy(), (S.cfg.semillas || {})[ex])));
-export const meso = () => (S._meso ||= A.mesoState(sets(), S.cfg, days(), hoy(), S.extra, {}));
+// El mesociclo respeta la descarga que haya programado el predictor de mesetas (salvo que la canceles).
+export const mesoCfg = () => { const d = S.meta.descargaPrevista; const ok = d && d.lunes && S.meta.descargaCancelada !== d.lunes; return { ...S.cfg, descargaPrevista: ok ? d.lunes : null, descargaPrevistaMotivo: ok ? "el predictor anticipó una meseta (" + d.motivo + ")" : null }; };
+export const meso = () => (S._meso ||= A.mesoState(sets(), mesoCfg(), days(), hoy(), S.extra, {}));
 export const info = (ex) => A.libInfo(ex, S.extra);
 export const allLib = () => LIB.concat(S.extra);
 export const hasDemo = () => S.sesiones.some((s) => s.demo) || S.cuerpo.some((c) => c.demo);
@@ -39,26 +41,33 @@ export async function load() {
   S.extra = (await db.getKv("biblioteca")) || [];
   S.draft = await db.getKv("draft");
   S.meta = (await db.getKv("meta")) || {};
-  S.sesiones = (await db.all("sesiones")).sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : (a.fin || 0) - (b.fin || 0)));
-  S.cuerpo = (await db.all("cuerpo")).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+  S.fatCal = await db.getKv("fatigaCal");
+  S.vbt = (await db.getKv("vbt")) || {};
+  S.curvas = (await db.getKv("curvas")) || {};
+  S.sesiones = (await db.live("sesiones")).sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : (a.fin || 0) - (b.fin || 0)));
+  S.cuerpo = (await db.live("cuerpo")).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+  S.diario = (await db.live("diario")).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
   invalidate();
 }
-export function invalidate() { S._sets = null; S._k = {}; S._meso = null; }
+export function invalidate() { S._sets = null; S._k = {}; S._meso = null; S._ev = null; S._fat = null; S._plat = null; S.ui.pl = {}; }
 export const saveCfg = async (patch) => { S.cfg = { ...S.cfg, ...patch }; await db.setKv("config", S.cfg); invalidate(); };
+export const saveMeta = async (patch) => { S.meta = { ...S.meta, ...patch }; await db.setKv("meta", S.meta); invalidate(); };
 export const saveRutina = async (ds) => { S.rutina = { days: ds }; await db.setKv("rutina", S.rutina); invalidate(); };
 export const saveDraft = async () => { if (S.draft) await db.setKv("draft", S.draft); else await db.delKv("draft"); };
 
 // ── Vistas y acciones ──
 const VIEWS = {}; const ACTS = {};
+const LEGACY = { inicio: "hoy", progreso: "analisis", plan: "entreno", mas: "perfil" };
 export const view = (name, fn) => (VIEWS[name] = fn);
 export const on = (name, fn) => (ACTS[name] = fn);
 export function route() {
-  const [v, sub] = (location.hash.slice(1) || "inicio").split("/");
-  S.view = VIEWS[v] ? v : "inicio"; S.sub = sub || null;
-  $$(".tabbar .t").forEach((b) => (b.dataset.go === S.view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  let [v, sub] = (location.hash.slice(1) || "hoy").split("/");
+  if (LEGACY[v]) { v = LEGACY[v]; history.replaceState(null, "", "#" + v + (sub ? "/" + sub : "")); }
+  S.view = VIEWS[v] ? v : "hoy"; S.sub = sub || null;
+  $$(".dock .t").forEach((b) => (b.dataset.go === S.view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
   render(true);
 }
-export function go(v) { if (location.hash !== "#" + v) location.hash = v; else route(); }
+export function go(v) { const [a, ...b] = v.split("/"); v = [LEGACY[a] || a, ...b].join("/"); if (location.hash !== "#" + v) location.hash = v; else route(); }
 let renderId = 0;
 export function render(top) {
   destroyCharts();
@@ -72,9 +81,9 @@ export function render(top) {
 export function appbar(title, sub, { back, actions = "" } = {}) {
   const t = S.cfg.tema || "auto"; const ic = t === "dark" ? ICON.moon : t === "light" ? ICON.sun : ICON.auto;
   return `<header class="appbar"><div class="row" style="min-width:0">${back ? `<button class="icon-btn" data-back aria-label="Volver">${ICON.back}</button>` : ""}<div class="ttl"><h1>${esc(title)}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div></div>
-    <div class="acts">${actions}<button class="icon-btn" data-act="theme" aria-label="Tema: ${t === "dark" ? "oscuro" : t === "light" ? "claro" : "automático"}" title="Cambiar tema">${ic}</button></div></header>`;
+    <div class="acts">${actions}<button class="icon-btn" data-act="theme" aria-label="Tema: ${t === "dark" ? "oscuro" : t === "light" ? "claro" : "automático"}. Cambiar" title="Cambiar tema">${ic}</button></div></header>`;
 }
-export const section = (title, body, action = "") => `<section class="section"><div class="section-h"><h2>${esc(title)}</h2>${action}</div>${body}</section>`;
+export const section = (title, body, action = "") => `<section class="section">${title ? `<div class="section-h"><h2>${esc(title)}</h2>${action}</div>` : ""}${body}</section>`;
 
 // Tema: auto → claro → oscuro
 on("theme", async () => { const order = ["auto", "light", "dark"]; const t = order[(order.indexOf(S.cfg.tema || "auto") + 1) % 3]; applyTheme(t); await saveCfg({ tema: t }); render(); if (S.draft && $("#wk").innerHTML) document.dispatchEvent(new CustomEvent("wk:render")); });
@@ -84,6 +93,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if
 document.addEventListener("click", async (e) => {
   const el = e.target.closest("[data-act], [data-go], [data-back]"); if (!el) return;
   if (el.closest(".sheet") && !el.dataset.global) return; // las hojas gestionan sus propios clics
+  if (el.closest("#cam")) return;
   if (el.dataset.go) return go(el.dataset.go);
   if (el.hasAttribute("data-back")) return history.length > 1 ? history.back() : go(S.view);
   const fn = ACTS[el.dataset.act]; if (fn) { e.preventDefault(); await fn(el, el.dataset, e); }

@@ -1,6 +1,8 @@
 // Datos de ejemplo: 8 semanas inventadas, marcadas con demo: true.
 import { TEMPLATES, BANCA, PLAN_12, LIB } from "./data.js";
 import { addDays, monday, e1rm, targetReps } from "./algo.js";
+import { setCurve, accumulate, BINS } from "./science/curves.js";
+import { profile } from "./science/profiles.js";
 
 const BASE = { "Press inclinado con mancuernas 30°": 22, "Remo a una mano apoyado en banco": 28, "Pullover con mancuerna en banco": 22, "Elevación lateral tumbado de lado en banco": 6, "Extensión de tríceps sobre la cabeza": 22, "Curl inclinado con mancuernas": 11, "Sentadilla búlgara con mancuernas": 18, "Peso muerto rumano con mancuernas": 28, "Sentadilla goblet con talones elevados": 26, "Curl femoral tumbado con mancuerna": 14, "Elevación de talones de pie a una pierna": 18, "Crunch con mancuerna": 12, "Remo con pecho apoyado en banco inclinado": 20, "Aperturas planas con mancuernas": 12, "Press militar sentado con mancuernas": 18, "Pájaros en banco inclinado": 7, "Elevaciones laterales con mancuernas": 8, "Press francés con mancuernas": 12, "Curl martillo": 14, "Hip thrust con mancuerna en banco": 34, "Zancada inversa con mancuernas": 18, "Elevación de talones sentado": 20, "Elevación de piernas en banco con mancuerna": 4 };
 
@@ -46,4 +48,14 @@ export function makeDemo(hoy) {
     }
   }
   return { inicio, sesiones, cuerpo };
+}
+
+// Datos de cámara de ejemplo para el press de banca: velocidades por posición con una zona de frenada a mitad
+// del recorrido (para ver curvas de fuerza, perfil carga–velocidad y VBT sin haber grabado nada).
+export function demoVision() {
+  const rep = (r, depth) => ({ rom: 0.42, mcv: 0.5 - 0.04 * r, vbins: Array.from({ length: BINS }, (_, i) => { const x = (i + 0.5) / BINS; return Math.max(0.03, (0.5 - 0.04 * r) * (Math.sin(Math.PI * Math.min(1, x * 1.05)) * 1.1 + 0.15) - depth * Math.exp(-((x - 0.55) ** 2) / 0.006)); }) });
+  let acc = null; for (let s = 0; s < 4; s++) acc = accumulate(acc, setCurve(Array.from({ length: 7 }, (_, r) => rep(r, 0.04 + 0.025 * r)), profile(BANCA).demanda));
+  acc = accumulate(acc, null, "media");
+  const lv = [[26, 0.66], [28, 0.6], [30, 0.53], [32, 0.47], [34, 0.41], [30, 0.55], [32, 0.46]].map(([kg, v], i) => ({ kg, v, t: Date.now() - (7 - i) * 864e5 }));
+  return { curvas: { [BANCA]: acc }, vbt: { [BANCA]: { mvt: 0.17, vlFail: 0.62, n: 7, lv } } };
 }

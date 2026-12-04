@@ -1,18 +1,20 @@
-// Progreso: fuerza por ejercicio (Kalman), volumen, cuerpo e historial con asistencia.
+// Análisis: fatiga por tejido, predictor de mesetas, curvas de fuerza y VBT, fuerza (Kalman), volumen, cuerpo e historial.
 import { BANCA, GRUPOS, VOL, MEDIDAS, FFMI_TBL, FFMI_LIMITS } from "./data.js";
 import * as A from "./algo.js";
 import { db } from "./db.js";
-import { S, hoy, sets, kf, days, view, on, render, appbar, section, load, barra, info } from "./core.js";
+import { S, hoy, sets, kf, days, view, on, render, appbar, section, load, barra, info, saveCfg } from "./core.js";
 import { $, $$, esc, fmt, kg, kgn, sign, date, openSheet, closeSheet, confirmSheet, toast, chart, line, grad, axY, axX, col, ICON } from "./ui.js";
+import { fatigaTab, mesetaTab, curvasTab } from "./ciencia.js";
+import { syncDot } from "./hoy.js";
 
-const TABS = [["fuerza", "Fuerza"], ["volumen", "Volumen"], ["cuerpo", "Cuerpo"], ["historial", "Historial"]];
+const TABS = [["fatiga", "Fatiga"], ["meseta", "Meseta"], ["curvas", "Curvas y velocidad"], ["fuerza", "Fuerza"], ["volumen", "Volumen"], ["cuerpo", "Cuerpo"], ["historial", "Historial"]];
 const PER = { "3M": 92, "6M": 183, "1A": 366, Todo: 99999 };
-view("progreso", () => {
-  const t = TABS.some(([k]) => k === S.sub) ? S.sub : (S.tab.prog || "fuerza"); S.tab.prog = t;
-  const body = { fuerza, volumen, cuerpo, historial }[t]();
-  return { html: `${appbar("Progreso", "Lo que dicen tus datos")}<div class="tabs" role="tablist">${TABS.map(([k, v]) => `<button role="tab" data-act="gtab" data-t="${k}" aria-selected="${k === t}">${v}</button>`).join("")}</div>${body.html}`, after: body.after };
+view("analisis", () => {
+  const t = TABS.some(([k]) => k === S.sub) ? S.sub : (S.tab.prog || "fatiga"); S.tab.prog = t;
+  const body = { fatiga: fatigaTab, meseta: mesetaTab, curvas: curvasTab, fuerza, volumen, cuerpo, historial }[t]();
+  return { html: `${appbar("Análisis", "Lo que dicen tus datos y tu cuerpo", { actions: syncDot() })}<div class="tabs" role="tablist" aria-label="Secciones de análisis">${TABS.map(([k, v]) => `<button role="tab" data-act="gtab" data-t="${k}" aria-selected="${k === t}">${v}</button>`).join("")}</div>${body.html}`, after: body.after };
 });
-on("gtab", (el) => { S.tab.prog = el.dataset.t; S.sub = null; history.replaceState(null, "", "#progreso/" + el.dataset.t); render(); });
+on("gtab", (el) => { S.tab.prog = el.dataset.t; S.sub = null; history.replaceState(null, "", "#analisis/" + el.dataset.t); render(); });
 on("per", (el) => { S.tab.per = el.dataset.p; render(); });
 const perChips = () => { const p = S.tab.per || "6M"; return `<div class="seg" style="margin-top:10px">${Object.keys(PER).map((k) => `<button data-act="per" data-p="${k}" aria-pressed="${k === p}">${k}</button>`).join("")}</div>`; };
 const desde = () => A.addDays(hoy(), -PER[S.tab.per || "6M"]);
@@ -38,13 +40,14 @@ function fuerza() {
     ${pl.status !== "sube" ? `<div class="note"><b>${esc(pl.text)}</b>${(pl.tips || []).map((t) => `<br>· ${esc(t)}`).join("")}</div>` : `<div class="note">${esc(pl.text)}</div>`}</section>
     ${recs.length ? section("Mejores pesos por repeticiones", `<div class="grid3">${recs.map(([r, v]) => `<div class="card kpi" style="padding:12px 14px"><span class="label">${r === 1 ? "1 rep" : "≥ " + r + " reps"}</span><span class="mid">${kgn(v)}<span class="unit">kg</span></span></div>`).join("")}</div>`) : ""}
     ${section("Últimas sesiones", `<div class="listg">${obs.slice(0, 6).map((o) => { const ss = mine.filter((s) => s.fecha === o.fecha); return `<div class="li"><span class="t">${ss.map((s) => `${kgn(s.kg)}×${s.reps}`).join(" · ")}<small>${esc(date(o.fecha, { weekday: "short", day: "numeric", month: "short" }))} · RIR ${ss.map((s) => s.rir).join("/")}</small></span><span class="tr num">${fmt(o.z, 1)} kg</span></div>`; }).join("")}</div>`)}`;
+  // (la fuerza por velocidad está en la pestaña «Curvas y velocidad»)
   const after = () => {
     const c = col(); const f = isB ? 2 * S.cfg.factor : 1; const ser = k.series.filter((s) => s.fecha >= desde());
     const labels = ser.map((s) => s.fecha);
     chart("cEx", { type: "line", data: { labels, datasets: [
-      line(ser.map((s) => (s.level + 1.64 * s.sd) * f), { borderWidth: 0, fill: "+1", backgroundColor: `rgba(${c.rgb},0.12)`, glow: null, halo: false }),
+      line(ser.map((s) => (s.level + 1.64 * s.sd) * f), { borderWidth: 0, fill: "+1", backgroundColor: `rgba(${c.inkRgb},0.1)`, glow: null, halo: false }),
       line(ser.map((s) => (s.level - 1.64 * s.sd) * f), { borderWidth: 0, glow: null, halo: false }),
-      line(ser.map((s) => s.z * f), { showLine: false, pointRadius: 3.5, pointBackgroundColor: `rgba(${c.rgb},0.4)`, pointBorderWidth: 0, glow: null, halo: false }),
+      line(ser.map((s) => s.z * f), { showLine: false, pointRadius: 3.5, pointBackgroundColor: `rgba(${c.inkRgb},0.35)`, pointBorderWidth: 0, glow: null, halo: false }),
       line(ser.map((s) => s.level * f)),
     ] }, options: { interaction: { mode: "index", intersect: false }, scales: { y: axY(" kg"), x: axX({ ticks: { maxTicksLimit: 5, maxRotation: 0, callback(v) { return date(this.getLabelForValue(v)); } } }) },
       plugins: { tooltip: { filter: (i) => i.datasetIndex >= 2, callbacks: { title: (it) => date(it[0].label, { day: "numeric", month: "short", year: "2-digit" }), label: (i) => (i.datasetIndex === 3 ? "Estimado " : "Sesión ") + fmt(i.raw, 1) + " kg" } } } } });
@@ -68,8 +71,8 @@ function volumen() {
   const ton = weeks.map((w) => sets().filter((s) => s.fecha >= w && s.fecha <= A.addDays(w, 6)).reduce((a, s) => a + s.vol, 0) / 1000);
   const html = `${section("Series duras por semana", `<div class="card"><div class="between"><div><div class="big">${perWeek[9]}</div><div class="muted xs" style="margin-top:4px">esta semana · media ${fmt(perWeek.slice(5, 9).reduce((a, b) => a + b, 0) / 4, 0)} las 4 anteriores</div></div><div style="text-align:right"><div class="mid">${fmt(ton[9], 1)}<span class="unit">t</span></div><div class="muted xs">tonelaje</div></div></div><div class="chart sm"><canvas id="cWk"></canvas></div></div>`)}
     ${section("Media semanal por músculo", `<div class="card"><div class="bars">${groups.map((g) => { const n = avg[g] / n4; const z = A.volZone(n); return `<div class="b"><span>${esc(g)}</span><div class="tr"><div class="zone" style="left:${(VOL.min / max) * 100}%;width:${((VOL.max - VOL.min) / max) * 100}%"></div><i class="${z === "bajo" ? "lo" : z === "alto" ? "hi" : ""}" style="width:${Math.min(100, (n / max) * 100)}%"></i></div><span class="n">${fmt(n, n % 1 ? 1 : 0)}</span></div>`; }).join("")}</div>
-      <p class="xs muted" style="margin:12px 0 0;line-height:1.5">Últimas ${n4} semanas completas. Las series de músculos secundarios cuentan como media. Gris: por debajo de ${VOL.min}; rojo oscuro: por encima de ${VOL.max}.</p></div>`)}`;
-  const after = () => chart("cWk", { type: "bar", data: { labels: weeks, datasets: [{ data: perWeek, backgroundColor: perWeek.map((_, i) => (i === 9 ? col().red : `rgba(${col().rgb},0.3)`)), borderRadius: 8, borderSkipped: false, maxBarThickness: 26 }] },
+      <p class="xs muted" style="margin:12px 0 0;line-height:1.5">Últimas ${n4} semanas completas. Las series de músculos secundarios cuentan como media. Zona sombreada: rango efectivo (${VOL.min}–${VOL.max} series). Gris claro: por debajo; rojo: por encima.</p></div>`)}`;
+  const after = () => chart("cWk", { type: "bar", data: { labels: weeks, datasets: [{ data: perWeek, backgroundColor: perWeek.map((_, i) => (i === 9 ? col().ink : `rgba(${col().inkRgb},0.25)`)), borderRadius: 8, borderSkipped: false, maxBarThickness: 26 }] },
     options: { scales: { y: axY("", { beginAtZero: true }), x: axX({ ticks: { callback(v) { return date(this.getLabelForValue(v)); }, maxTicksLimit: 5, maxRotation: 0 } }) }, plugins: { tooltip: { callbacks: { title: (it) => "Semana del " + date(it[0].label), label: (i) => i.raw + " series" } } } } });
   return { html, after };
 }
@@ -90,7 +93,7 @@ function cuerpo() {
   const after = () => {
     if (!tr.length) return; const ser = tr.filter((t) => t.fecha >= desde()); const c = col();
     chart("cW", { type: "line", data: { labels: ser.map((t) => t.fecha), datasets: [
-      line(ser.map((t) => t.peso), { showLine: false, pointRadius: 3, pointBackgroundColor: `rgba(${c.rgb},0.35)`, pointBorderWidth: 0, glow: null, halo: false }),
+      line(ser.map((t) => t.peso), { showLine: false, pointRadius: 3, pointBackgroundColor: `rgba(${c.inkRgb},0.3)`, pointBorderWidth: 0, glow: null, halo: false }),
       line(ser.map((t) => t.trend), { fill: true, backgroundColor: grad(0.18) }),
     ] }, options: { interaction: { mode: "index", intersect: false }, scales: { y: axY(" kg"), x: axX({ ticks: { callback(v) { return date(this.getLabelForValue(v)); }, maxTicksLimit: 5, maxRotation: 0 } }) },
       plugins: { tooltip: { callbacks: { title: (it) => date(it[0].label, { day: "numeric", month: "short" }), label: (i) => (i.datasetIndex ? "Tendencia " : "Pesaje ") + fmt(i.raw, 1) + " kg" } } } } });
@@ -103,12 +106,14 @@ on("addbody", () => {
   openSheet(`<div class="shead"><h2>Cuerpo</h2><button class="icon-btn" data-sheet-close aria-label="Cerrar">${ICON.close}</button></div>
     <div class="stack" style="margin-top:14px"><label class="field"><span>Fecha</span><input class="in" id="bF" type="date" value="${f0}"></label>
     <div class="grid2">${inp("peso", "Peso", "kg")}${inp("grasa", "Grasa", "%")}</div>
+    <label class="field"><span>Peso objetivo (kg, opcional)</span><input class="in" id="bObj" type="number" inputmode="decimal" step="0.5" value="${S.cfg.pesoObjetivo || ""}"></label>
     <details class="tech"><summary>Medidas (opcional)</summary><div class="grid2" style="margin-top:10px">${MEDIDAS.map(([k, n]) => inp(k, n, "cm")).join("")}${inp("musculo", "Músculo", "kg")}</div></details>
     <button class="btn block" id="bOk">Guardar</button></div>`, { onOpen: (sh) => sh.addEventListener("click", async (e) => {
     if (e.target.id !== "bOk") return;
     const fecha = $("#bF", sh).value || f0; const rec = { ...(S.cuerpo.find((c) => c.fecha === fecha) || {}), fecha };
     $$("[data-k]", sh).forEach((i) => { if (i.value !== "") rec[i.dataset.k] = Number(i.value); });
-    delete rec.demo; if (Object.keys(rec).length < 2) return toast("Escribe al menos un dato.");
+    delete rec.demo; const po = Number($("#bObj", sh).value) || null; if (po !== (S.cfg.pesoObjetivo || null)) await saveCfg({ pesoObjetivo: po });
+    if (Object.keys(rec).length < 2) { if (po !== null) { closeSheet(); render(); return toast("Objetivo guardado."); } return toast("Escribe al menos un dato."); }
     await db.put("cuerpo", rec); await load(); closeSheet(); render(); toast("Guardado.");
   }) });
 });
@@ -127,7 +132,7 @@ function historial() {
     return `${h}<button class="card tap between" data-act="ses" data-id="${esc(s.id)}" style="padding:12px 14px;margin-bottom:8px"><div style="min-width:0"><b class="sm">${esc(s.dia)}</b><div class="xs muted" style="margin-top:3px">${esc(date(s.fecha, { weekday: "short", day: "numeric" }))} · ${n} series · ${fmt((s.vol || 0) / 1000, 1)} t${s.duracion ? " · " + s.duracion + " min" : ""}${s.deload ? " · descarga" : ""}${s.demo ? " · ejemplo" : ""}</div></div>${s.prs ? `<span class="pill">${s.prs} PR</span>` : `<span class="dim">${ICON.chev}</span>`}</button>`; }).join("");
   const html = `<section class="section"><div class="grid3"><div class="card kpi" style="padding:12px 14px"><span class="label">Este mes</span><span class="mid">${nMes}</span></div><div class="card kpi" style="padding:12px 14px"><span class="label">Asistencia</span><span class="mid">${plan8 ? Math.min(100, Math.round((done8 / plan8) * 100)) : 0}<span class="unit">%</span></span></div><div class="card kpi" style="padding:12px 14px"><span class="label">Racha</span><span class="mid">${st.cur}<span class="unit">sem</span></span></div></div>
     <div class="card"><div class="heat" aria-label="Calendario de entrenos de las últimas 20 semanas">${cells.join("")}</div>
-      <div class="row wrap xs muted" style="gap:12px;margin-top:10px"><span class="row" style="gap:5px"><i style="width:11px;height:11px;border-radius:3px;background:var(--red)"></i>Entreno</span><span class="row" style="gap:5px"><i style="width:11px;height:11px;border-radius:3px;background:var(--red-2)"></i>Con récord</span><span class="row" style="gap:5px"><i style="width:11px;height:11px;border-radius:3px;background:var(--red-soft);box-shadow:inset 0 0 0 1px var(--red)"></i>Previsto sin hacer</span></div>
+      <div class="row wrap xs muted" style="gap:12px;margin-top:10px"><span class="row" style="gap:5px"><i style="width:11px;height:11px;border-radius:3px;background:var(--dim)"></i>Entreno</span><span class="row" style="gap:5px"><i style="width:11px;height:11px;border-radius:3px;background:var(--fill)"></i>Con récord</span><span class="row" style="gap:5px"><i style="width:11px;height:11px;border-radius:3px;background:var(--card-3)"></i>Previsto sin hacer</span><span class="row" style="gap:5px"><i style="width:11px;height:11px;border-radius:3px;box-shadow:inset 0 0 0 2px var(--accent)"></i>Hoy</span></div>
       <p class="xs muted" style="margin:8px 0 0">Asistencia de las últimas 8 semanas · mejor racha ${st.best} semanas cumpliendo ${S.cfg.dps} días.</p></div></section>
     <section class="section" style="gap:0">${list}</section>`;
   return { html };

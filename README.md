@@ -1,23 +1,48 @@
 # Gym Tracker
 
-App web instalable (PWA) para entrenar con **mancuernas y banco** hacia un objetivo de **100 kg en press de banca**. Diseño claro con rojo y modo oscuro (automático, claro u oscuro).
+App web instalable (PWA) de **hipertrofia** para atletas avanzados que entrenan con **mancuernas y banco**, solo con el móvil.
 
-- **Inicio**: próximo entreno con la carga de cada ejercicio, semana, press banca, volumen, peso y estado del mesociclo.
-- **Modo entreno** a pantalla completa: un ejercicio cada vez, calentamiento calculado, registro en línea con botones grandes, superseries, descanso automático con vibración y aviso, récords al momento y resumen al guardar.
-- **Motor de carga**: 1RM estimado con la tabla RIR/RPE y un **filtro de Kalman** (nivel + tendencia) por ejercicio; la carga se recalcula serie a serie según las reps y el RIR reales, y según cómo llegas ese día.
-- **Mesociclos autorregulados**: series por músculo que suben o bajan cada semana según el progreso, y descargas automáticas.
-- **Plan 100 kg**: bloque de 12 semanas y proyección con rendimientos decrecientes, rango de fechas y probabilidad de llegar a tiempo.
-- **Editor de rutina**: buscador de ejercicios con filtros, ficha con vista previa de la carga y del volumen, modelos de progresión (Auto RIR, doble progresión, Plan 100), superseries, arrastrar para ordenar, días y plantillas.
-- **Progreso**: fuerza por ejercicio con banda de error, detector de estancamiento, volumen, cuerpo (tendencia de peso, FFMI, medidas) e historial con asistencia.
-- **Datos propios**: todo se guarda en el móvil (IndexedDB) y funciona sin conexión. Copia exportable e importable (.json).
+- **Diseño:** monocromo, con el rojo solo como acento, y accesible. Se instala en Android, iPhone y ordenador, y sincroniza el móvil con el ordenador.
 
-Sin dependencias de compilación: HTML, CSS y JavaScript (módulos ES). Chart.js y la fuente Plus Jakarta Sans van incluidos.
+**[Abrir la app](https://1k3rd3v3.github.io/gym-tracker/)** · [La ciencia detrás](docs/CIENCIA.md)
 
-## Instalar en Android
-Abre la web en Chrome y toca **⋮ › Instalar aplicación**, o usa **Más › Instalar en el móvil**.
+## Qué hace
+- **Hoy:** el entreno del día ya ajustado a tu fatiga, más asistencia de 30 días, volumen de 8 semanas, reps diarias, fatiga por tejido, predictor de mesetas, peso y objetivo de 100 kg en press banca.
+- **Fatiga por tejido:** separa tres compartimentos que se calibran con tus sensaciones:
+  - sistema nervioso,
+  - daño muscular local por músculo,
+  - estrés articular y tendinoso por articulación, con detección de picos de carga.
+
+  Con ellos ajusta las series, el RIR, la carga y las variantes de las próximas sesiones.
+- **Predictor de mesetas:** analiza 6 semanas de fuerza, volumen e intensidad con una tendencia con curvatura, un modelo fitness–fatiga ajustado a ti y varias señales. Predice cuándo te estancarás y programa la descarga.
+- **Cámara (visión artificial):** MediaPipe Pose convierte tu cuerpo en una figura de líneas; nunca se muestra ni guarda la imagen. Con esa figura:
+  - mide el recorrido y la velocidad de cada repetición,
+  - detecta el ejercicio,
+  - guía la colocación del móvil con una regla de nivel y comprobaciones de encuadre y vista, y registra su ángulo y posición,
+  - autorregula por velocidad: te dice cuándo parar o bajar el peso, con matices.
+- **Curvas de fuerza:** detecta en qué punto del movimiento fallas, ya sea con la cámara o marcándolo a mano, y te propone variantes biomecánicas para esa zona.
+- **Entreno:**
+  - modo a pantalla completa con calentamiento, superseries y descanso,
+  - carga por filtro de Kalman serie a serie,
+  - mesociclos autorregulados,
+  - plan de 12 semanas hacia los 100 kg,
+  - editor de rutina.
+- **Sincronización:** a través de un repositorio privado de GitHub que es solo tuyo. Para vincular otro dispositivo basta con escanear un QR. Funciona sin conexión.
+
+## Estructura
+```
+js/science/   modelos puros: perfiles biomecánicos, fatiga, mesetas, VBT, curvas
+js/vision/    geometría 3D, repeticiones, detector de ejercicio, colocación, sesión de cámara
+js/sync.js    sincronización con GitHub (fusión por registro, lápidas, reintentos)
+js/*.js       interfaz: hoy, entreno, análisis, perfil, cámara
+vendor/       Chart.js, MediaPipe Tasks Vision 1.2.3 + modelos de pose, generador de QR
+tests/        pruebas del motor, de la visión y de la sincronización
+```
 
 ## Desarrollo
 ```bash
-python3 -m http.server 8000
+python3 -m http.server 8000      # abre http://localhost:8000 (el service worker solo con ?sw)
+npm test                         # motor científico y visión
+GT_TOKEN=$(gh auth token) node tests/sync.e2e.mjs   # sincronización real en una carpeta temporal
 ```
-Abre http://localhost:8000. En local el service worker solo se activa con `?sw`. Al publicar cambios, sube `VERSION` en `sw.js` para que los móviles descarguen la versión nueva.
+Al publicar cambios, sube `VERSION` en `sw.js`.

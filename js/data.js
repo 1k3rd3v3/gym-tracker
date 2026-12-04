@@ -66,7 +66,7 @@ export const PLAN_12 = [
   ["Realización", 4, 3, 5, 1, "Último empujón."],
   ["Test", 1, 3, 10, 0, "Una serie al fallo técnico con la carga sugerida: fija tu nuevo 1RM."],
 ];
-export const FASE_COLOR = { "Acumulación": "#7A0C10", "Intensificación": "#B3141B", "Realización": "#E5383B", "Descarga": "#3a3236", "Test": "#FF6B6E" };
+export const FASE_COLOR = { "Acumulación": "#6B6B73", "Intensificación": "#3F3F46", "Realización": "#18181B", "Descarga": "#A1A1AA", "Test": "#E5484D" };
 
 export const DEFAULT_CFG = {
   nombre: "", altura: 1.78, objetivoBarra: 100, factor: 1.25, inc: 2, maxDb: 50, minDb: 2, mancuernas: "",

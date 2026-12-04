@@ -4,21 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Gym Tracker</title>
-  <meta name="description" content="Entrena con mancuernas y banco hacia tu objetivo de 100 kg en press de banca.">
-  <meta name="theme-color" content="#F7F2F1" id="themeColor">
+  <meta name="description" content="Entrenador de hipertrofia con mancuernas y banco: fatiga por tejido, predictor de mesetas, velocidad con la cámara y curvas de fuerza.">
+  <meta name="theme-color" content="#000000" id="themeColor">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Gym Tracker">
   <meta name="application-name" content="Gym Tracker">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/favicon-64.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <script>
-    // Tema antes de pintar: auto (sistema), claro u oscuro.
-    (function () { try { var t = localStorage.getItem("gym100-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+    // Tema y accesibilidad antes de pintar.
+    (function () { try { var r = document.documentElement, t = localStorage.getItem("gym100-theme"); if (t === "light" || t === "dark") r.dataset.theme = t;
+      var a = JSON.parse(localStorage.getItem("gt-a11y") || "{}"); if (a.contrast) r.dataset.contrast = a.contrast; if (a.text) r.dataset.text = a.text; if (a.motion) r.dataset.motion = a.motion; if (a.navlabels) r.dataset.navlabels = a.navlabels;
       var dark = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-      document.getElementById("themeColor").content = dark ? "#0C0A0B" : "#F7F2F1"; } catch (e) {} })();
+      document.getElementById("themeColor").content = dark ? "#000000" : "#F2F2F3"; } catch (e) {} })();
   </script>
   <link rel="stylesheet" href="fonts/jakarta.css">
   <link rel="stylesheet" href="css/app.css">
@@ -26,16 +27,16 @@
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
-  <div class="bgfx" aria-hidden="true"></div>
-  <main class="app" id="app"><div class="empty">Cargando…</div></main>
-  <nav class="tabbar" aria-label="Secciones"><div class="in-bar">
-    <button class="t" data-go="inicio" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6h-6v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg>Inicio</button>
-    <button class="t" data-go="progreso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M5 15.5l4.5-4.5 3 3L19 7.5"/><path d="M15 7.5h4v4"/></svg>Progreso</button>
-    <button class="fab" data-act="train" aria-label="Entrenar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg><span class="live" id="fabLive" hidden></span></button>
-    <button class="t" data-go="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg>Plan</button>
-    <button class="t" data-go="mas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/></svg>Más</button>
-  </div></nav>
+  <a class="skip" href="#app">Saltar al contenido</a>
+  <main class="app" id="app" tabindex="-1"><div class="empty">Cargando…</div></main>
+  <nav class="dock" aria-label="Secciones">
+    <button class="t" data-go="hoy" aria-current="page" aria-label="Hoy"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="11" width="4.2" height="9" rx="1.6"/><rect x="9.9" y="6" width="4.2" height="14" rx="1.6"/><rect x="15.8" y="3.5" width="4.2" height="16.5" rx="1.6"/></svg><span class="lb">Hoy</span></button>
+    <button class="t" data-go="entreno" aria-label="Entreno"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg><span class="lb">Entreno</span><span class="live" id="fabLive" hidden></span></button>
+    <button class="t" data-go="analisis" aria-label="Análisis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h3.5l2.5-6 4 12 2.5-6H21"/></svg><span class="lb">Análisis</span></button>
+    <button class="t" data-go="perfil" aria-label="Perfil"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M4 20.2c.6-4 3.9-6.4 8-6.4s7.4 2.4 8 6.4c.1.5-.3.8-.8.8H4.8c-.5 0-.9-.3-.8-.8z"/></svg><span class="lb">Perfil</span></button>
+  </nav>
   <div id="wk"></div>
+  <div id="cam"></div>
   <div id="layer"></div>
 </body>
 </html>

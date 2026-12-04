@@ -1,23 +1,60 @@
 {
-  "name": "Gym Tracker · mancuernas y banco",
+  "name": "Gym Tracker · hipertrofia con ciencia",
   "short_name": "Gym Tracker",
-  "description": "Entrena con mancuernas y banco hacia tu objetivo de 100 kg en press de banca.",
+  "description": "Entrenador de hipertrofia con mancuernas y banco: fatiga por tejido, predictor de mesetas, velocidad con la cámara y curvas de fuerza.",
   "lang": "es",
   "id": "./",
-  "start_url": "./#inicio",
+  "start_url": "./#hoy",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#F7F2F1",
-  "theme_color": "#D62828",
-  "categories": ["health", "fitness", "sports"],
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "categories": [
+    "health",
+    "fitness",
+    "sports"
+  ],
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    { "name": "Entrenar hoy", "url": "./#entrenar", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Plan 100 kg", "url": "./#plan", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    {
+      "name": "Entrenar hoy",
+      "url": "./#entrenar",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Fatiga por tejido",
+      "url": "./#analisis/fatiga",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }

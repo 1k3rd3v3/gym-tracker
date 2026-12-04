@@ -4,8 +4,12 @@ import * as A from "./algo.js";
 import { db } from "./db.js";
 import { S, hoy, sets, kf, meso, days, on, render, load, saveDraft, info, barra, kcache } from "./core.js";
 import { $, $$, esc, fmt, kg, kgn, sign, date, openSheet, closeSheet, confirmSheet, toast, vibrate, ICON } from "./ui.js";
-import { todayPlan } from "./inicio.js";
+import { todayPlan } from "./hoy.js";
 import { pickExercise } from "./editor.js";
+import { openCamera } from "./camara.js";
+import { adjustRows, recordVision, vbtOf, readinessFromVel, vbtAfter } from "./engine.js";
+import { setCurve, REGION_LABEL, REGION_DONDE } from "./science/curves.js";
+import { profile } from "./science/profiles.js";
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, Math.round(s % 60))).padStart(2, "0")}`;
 const isComp = (ex) => (info(ex) || [])[3] === "Compuesto";
@@ -13,10 +17,12 @@ const left = (e) => !e.skip && e.done.length < e.series;
 const pObj = (e, d) => ({ oneRm: e.oneRm, k: e.sd ? { sd: e.sd } : null, tgt: e.tgt, rir: e.rir, model: e.model, rmin: e.rmin, readiness: d.mult, kg: e.kg });
 
 // ── Crear la sesión ──
-function mk(row, lbl, mult) {
-  const p = A.prescribe(row, { sets: sets(), hoy: hoy(), cfg: S.cfg, readinessMult: mult, extra: S.extra, meso: meso(), kcache: kcache() });
+function mk(row, lbl, mult, pre = null) {
+  let p = pre || adjustRows([A.prescribe(row, { sets: sets(), hoy: hoy(), cfg: S.cfg, extra: S.extra, meso: meso(), kcache: kcache() })])[0];
+  const kgR = p.kg && mult !== 1 ? A.roundDb(p.kg * mult, S.cfg) : p.kg;
   return { ex: p.ex, lbl, link: !!row.link, nota: row.nota || "", model: p.model, series: p.series, rmin: p.rmin, rmax: p.rmax, rir: p.rir, tgt: p.tgt, fase: p.fase, planNota: p.nota, motivo: p.motivo,
-    rest: p.rest, oneRm: p.oneRm, sd: p.k ? p.k.sd : null, last: p.last, kg: p.kg, next: p.kg, done: [], warm: [], adj: "", inp: null, skip: false };
+    rest: p.rest, oneRm: p.oneRm, sd: p.k ? p.k.sd : null, last: p.last, kg: kgR, next: kgR, done: [], warm: [], adj: "", inp: null, skip: false,
+    ajustes: (p.ajustes || []).map((a) => ({ texto: a.texto, por: a.por, alt: a.alt || [] })) };
 }
 const defRow = (ex) => { const i = info(ex) || []; const [a, b] = String(i[6] || "8-12").split("-").map(Number); return { ex, series: 3, rmin: a || 8, rmax: b || a || 12, rir: 1, prog: "auto", link: false, restS: i[3] === "Compuesto" ? 150 : 90 }; };
 
@@ -39,7 +45,7 @@ function readinessSheet() {
 }
 async function start(r) {
   const tp = todayPlan(S.dayIdx); const rd = A.readiness(r); const rows = days()[tp.dayIdx].rows; const lbl = A.blockLabels(rows);
-  S.draft = { fecha: hoy(), dia: tp.day.name, dayIdx: tp.dayIdx, inicio: Date.now(), readiness: r, mult: rd.mult, deload: !!tp.meso.deload, cur: 0, rest: null, ex: rows.map((row, i) => mk(row, lbl[i], rd.mult)) };
+  S.draft = { fecha: hoy(), dia: tp.day.name, dayIdx: tp.dayIdx, inicio: Date.now(), readiness: r, mult: rd.mult, deload: !!tp.meso.deload, cur: 0, rest: null, ex: rows.map((row, i) => mk(row, lbl[i], rd.mult, tp.pres[i])) };
   await saveDraft(); askNotify(); openWk(); render();
 }
 
@@ -75,17 +81,20 @@ function exBlock(d, i) {
   if (!e.inp) e.inp = { kg: e.next || (e.last ? e.last.kg : A.roundDb(10, S.cfg)), reps: e.tgt, rir: e.rir };
   const rows = [];
   warm.forEach((w, j) => { const ok = e.warm.includes(j); rows.push(`<div class="setrow warm ${ok ? "done" : ""}"><span class="n">C${j + 1}</span><span class="v">${kgn(w.kg)}<small>kg</small></span><span class="v">${w.reps}<small>reps</small></span><span class="xs muted">${w.pct} %</span><button class="ok" data-w="warm" data-j="${j}" aria-label="Calentamiento ${j + 1} ${ok ? "hecho" : "pendiente"}">${ok ? ICON.check : ""}</button></div>`); });
-  e.done.forEach((s, j) => rows.push(`<button class="setrow done" data-w="editset" data-j="${j}" aria-label="Editar serie ${j + 1}"><span class="n">${j + 1}</span><span class="v">${kgn(s.kg)}<small>kg</small></span><span class="v">${s.reps}<small>reps</small></span><span class="xs b">RIR ${s.rir}${s.rir >= 4 ? "+" : ""}</span><span class="ok">${ICON.check}</span></button>`));
+  e.done.forEach((s, j) => rows.push(`<button class="setrow done" data-w="editset" data-j="${j}" aria-label="Editar serie ${j + 1}"><span class="n">${j + 1}</span><span class="v">${kgn(s.kg)}<small>kg</small></span><span class="v">${s.reps}<small>reps</small></span><span class="xs b">RIR ${s.rir}${s.rir >= 4 ? "+" : ""}${s.v ? `<span class="vb" style="display:block">−${Math.round(s.v.vl * 100)}% vel</span>` : ""}</span><span class="ok">${ICON.check}</span></button>`));
   const cur = !complete || e.extra ? `<div class="editor-set" id="curSet">
       <div class="between"><b>${complete ? "Serie extra" : `Serie ${n + 1} de ${e.series}`}</b><span class="pill">${e.next ? kg(e.next) : "Carga de prueba"} × ${e.tgt}${e.rmax > e.tgt ? "–" + e.rmax : ""}</span></div>
       ${!e.next && !n ? `<div class="xs muted" style="line-height:1.45">Primera vez: elige un peso con el que hagas unas ${e.tgt} reps dejando ${e.rir} en reserva. A partir de aquí calculo yo.</div>` : ""}
       <div class="grid2"><div class="stepper md"><button data-w="kg" data-d="-1" aria-label="Menos peso">−</button><div class="v"><b id="inKg">${kgn(e.inp.kg)}</b><small>kg</small></div><button data-w="kg" data-d="1" aria-label="Más peso">+</button></div>
         <div class="stepper md"><button data-w="reps" data-d="-1" aria-label="Menos repeticiones">−</button><div class="v"><b id="inReps">${e.inp.reps}</b><small>reps</small></div><button data-w="reps" data-d="1" aria-label="Más repeticiones">+</button></div></div>
       <div class="field"><span>Reps que te quedaban (RIR)</span><div class="rirs">${[0, 1, 2, 3, 4].map((v) => `<button data-w="rir" data-v="${v}" aria-pressed="${v === e.inp.rir}">${v}${v === 4 ? "+" : ""}</button>`).join("")}</div></div>
-      <button class="btn block" data-w="log">${ICON.check} Serie hecha</button></div>` : "";
+      <div class="grid2"><button class="btn sec" data-w="cam">${ICON.cam} Cámara</button><button class="btn" data-w="log">${ICON.check} Serie hecha</button></div></div>` : "";
   const todo = []; for (let j = n + 1; j < e.series; j++) todo.push(`<div class="setrow todo"><span class="n">${j + 1}</span><span class="v">${e.next ? kgn(e.next) : "—"}<small>kg</small></span><span class="v">${e.tgt}<small>reps</small></span><span class="xs muted">RIR ${e.rir}</span><span class="ok"></span></div>`);
   const nextIdx = d.ex.findIndex((x, j) => j > i && left(x)); const anyLeft = d.ex.some(left);
   const notes = [e.adj, e.nota && esc(e.nota), e.planNota && `<b>${esc(e.fase)}.</b> ${esc(e.planNota)}`].filter(Boolean);
+  const fatNote = (e.ajustes || []).length ? `<details class="tech" style="margin-top:10px"><summary>${ICON.bolt.replace("<svg", '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Ajustado por fatiga (${e.ajustes.length})</summary>${e.ajustes.map((a) => `<p><b>${esc(a.texto)}</b><br><span class="muted">${esc(a.por)}</span>${a.alt && a.alt.length ? `<br>Alternativa: ${a.alt.map(esc).join(" o ")}.` : ""}</p>`).join("")}</details>` : "";
+  const camNote = e.cam ? `<div class="note" style="margin-top:10px"><b>Cámara:</b> ${e.cam.mcv.length} reps · pérdida de velocidad ${Math.round(e.cam.vl * 100)} %${e.cam.rir != null ? ` · RIR estimado ~${Math.round(e.cam.rir)}` : ""}${e.cam.stick ? ` · frenas ${esc(REGION_DONDE[e.cam.stick])}` : ""}. Revisa reps y RIR y pulsa «Serie hecha».</div>` : "";
+  const failAsk = e.askFail ? `<div class="card" style="margin-top:10px;padding:14px"><b class="sm">¿En qué parte del movimiento se paró la última rep?</b><div class="seg" style="margin-top:10px"><button data-w="fail" data-r="inferior">Abajo</button><button data-w="fail" data-r="media">Medio</button><button data-w="fail" data-r="superior">Arriba</button></div><p class="xs muted" style="margin:8px 0 0">Con esto construyo tu curva de fuerza aunque no uses la cámara.</p></div>` : "";
   return `<div class="ex-head">
       <div class="label">${esc(e.lbl)}${sup ? " · superserie" : ""} · ${esc(inf[1] || "")}${inf[4] ? " · " + esc(inf[4]) : ""}</div>
       <h2>${esc(e.ex)}</h2>
@@ -93,10 +102,10 @@ function exBlock(d, i) {
     <div class="card soft xs" style="margin-top:12px;display:grid;gap:4px;line-height:1.45">
       ${e.last ? `<div>Última vez (${esc(date(e.last.fecha))}): <b>${kg(e.last.kg)} × ${e.last.reps.join(" · ")}</b></div>` : "<div>Sin registros previos de este ejercicio.</div>"}
       ${e.oneRm ? `<div class="muted">1RM estimado ${fmt(e.oneRm, 1)} kg (±${fmt(1.64 * (e.sd || 0), 1)})${e.ex === BANCA ? ` · barra ≈ ${fmt(barra(e.oneRm), 1)} kg` : ""}</div>` : ""}</div>
-    ${notes.length ? `<div class="note" style="margin-top:10px">${notes.join("<br>")}</div>` : ""}
-    ${pl.status === "estancado" || pl.status === "baja" ? `<div class="note" style="margin-top:10px"><b>${esc(pl.text)}</b> ${esc((pl.tips || [])[0] || "")}</div>` : ""}
+    ${notes.length ? `<div class="note" style="margin-top:10px">${notes.join("<br>")}</div>` : ""}${fatNote}${camNote}${failAsk}
+    ${pl.status === "estancado" || pl.status === "baja" ? `<div class="note warn" style="margin-top:10px"><b>${esc(pl.text)}</b> ${esc((pl.tips || [])[0] || "")}</div>` : ""}
     <div class="sets" style="margin-top:14px">${rows.join("")}${cur}${todo.join("")}</div>
-    ${complete && !e.extra ? `<div class="empty" style="padding:14px 0 0">${ICON.check.replace("<svg", '<svg width="22" height="22" style="color:var(--red)"')}<br>Ejercicio completado</div>` : ""}
+    ${complete && !e.extra ? `<div class="empty" style="padding:14px 0 0">${ICON.check.replace("<svg", '<svg width="22" height="22"')}<br>Ejercicio completado</div>` : ""}
     <div class="chips" style="margin-top:14px"><button class="chip" data-w="tech">Técnica</button>${!n ? '<button class="chip" data-w="swap">Cambiar ejercicio</button>' : ""}${complete && !e.extra ? '<button class="chip" data-w="extra">+ Serie extra</button>' : ""}${!complete ? `<button class="chip" data-w="skip">Saltar</button>` : ""}<button class="chip" data-w="rest">Descanso</button></div>
     <div class="stack" style="margin-top:18px">${nextIdx >= 0 ? `<button class="btn ${complete ? "" : "sec"} block" data-w="go" data-i="${nextIdx}">Siguiente: ${esc(d.ex[nextIdx].ex)} ${ICON.chev.replace("<svg", '<svg width="18" height="18"')}</button>` : ""}
       ${!anyLeft ? `<button class="btn block" data-w="finish">Terminar y guardar</button>` : ""}</div>`;
@@ -121,14 +130,33 @@ document.addEventListener("click", async (ev) => {
   if (w === "swap") { const inf = info(e.ex) || []; const ex = await pickExercise({ title: "Cambiar ejercicio", group: inf[1], exclude: [e.ex] }); if (!ex) return; d.ex[d.cur] = mk({ ...defRow(ex), series: e.series, rmin: e.rmin, rmax: e.rmax, rir: e.rir, prog: e.model === "plan" ? "auto" : e.model, restS: e.rest, link: e.link }, e.lbl, d.mult); await saveDraft(); return drawWk(true); }
   if (w === "add") { const ex = await pickExercise({ title: "Añadir al entreno" }); if (!ex) return; d.ex.push(mk(defRow(ex), String(d.ex.length + 1), d.mult)); d.cur = d.ex.length - 1; await saveDraft(); return drawWk(true); }
   if (w === "finish") return finishSheet();
+  if (w === "cam") return openCamera({ ex: e.ex, rirTarget: e.rir, kg: e.inp.kg, candidates: d.ex.map((x) => x.ex), onDone: async (res) => {
+    if (!res || !res.reps.length) return; const sc = setCurve(res.reps, profile(e.ex, S.extra).demanda); const reg = sc ? Object.entries(sc.hist).sort((a, b) => b[1] - a[1])[0] : null;
+    e.cam = { vl: Math.round(res.metrics.vl * 100) / 100, mcv: res.reps.map((r) => Math.round(r.mcv * 100) / 100), rom: res.reps.map((r) => Math.round(r.rom * 100)), rir: res.rir != null ? Math.round(res.rir * 10) / 10 : null, q: res.calidad, cam: res.camara, det: res.deteccion ? { p: res.deteccion.pattern, c: res.deteccion.conf } : null, stick: reg && reg[1] > 0 ? reg[0] : null };
+    e.camFull = res; e.inp.reps = res.reps.length; if (res.rir != null) e.inp.rir = A.clamp(Math.round(res.rir), 0, 4);
+    await saveDraft(); drawWk();
+  } });
+  if (w === "fail") { await recordVision(e.ex, null, 0, null, b.dataset.r); e.askFail = false; await saveDraft(); toast(`Anotado: fallo ${REGION_DONDE[b.dataset.r]}.`); return drawWk(); }
 });
 
 async function logSet(d, i) {
   const e = d.ex[i]; const s = { kg: e.inp.kg, reps: e.inp.reps, rir: e.inp.rir };
+  let vbtTip = "";
+  if (e.cam) {
+    s.v = e.cam; const full = e.camFull;
+    if (full) {
+      const first = e.done.find((x) => x.v); const firstV = first && first.v.mcv.length ? Math.max(...first.v.mcv.slice(0, 3)) : null;
+      const adv = vbtAfter(full, { rmin: e.rmin, rmax: e.rmax, rirTarget: e.rir, firstRepSet1: firstV, personal: vbtOf(e.ex) || {} }); vbtTip = adv.tips.join(" ");
+      if (!e.done.length) { const rv = readinessFromVel(e.ex, s.kg, full.metrics.best); if (rv && Math.abs(rv.delta) >= 0.04) vbtTip = rv.texto + " " + vbtTip; }
+      recordVision(e.ex, full, s.kg, s.rir);
+    }
+    e.cam = null; e.camFull = null; e.askFail = false;
+  } else e.askFail = s.rir === 0;
   e.done.push(s); vibrate(25);
   if (e.extra) e.extra = false;
   const prev = e.next; e.next = A.nextSetLoad(pObj(e, d), e.done, S.cfg);
   e.adj = e.next && prev && e.next !== prev ? (e.next < prev ? `Bajo a <b>${kg(e.next)}</b>: la serie costó más de lo previsto.` : `Subo a <b>${kg(e.next)}</b>: te sobró fuerza.`) : e.next && !prev ? `Calibrado con esta serie: la siguiente con <b>${kg(e.next)}</b>.` : "";
+  if (vbtTip) e.adj = (e.adj ? e.adj + "<br>" : "") + `<b>Velocidad:</b> ${esc(vbtTip)}`;
   e.inp = { kg: e.next || s.kg, reps: e.tgt, rir: e.rir };
   const best = Math.max(0, ...sets().filter((x) => x.ex === e.ex && x.fecha < d.fecha).map((x) => x.e));
   const mine = A.e1rm(s.kg, s.reps, s.rir);
@@ -241,7 +269,7 @@ async function finish() {
   const setsOut = done.map((e) => {
     const best = Math.max(0, ...prev.filter((s) => s.ex === e.ex).map((s) => s.e)); const mine = Math.max(...e.done.map((s) => A.e1rm(s.kg, s.reps, s.rir)));
     if (best > 0 && mine > best + 0.01) prs.push({ ex: e.ex, e: mine, d: mine - best });
-    return { ex: e.ex, series: e.done.map((s) => ({ kg: s.kg, reps: s.reps, rir: s.rir })) };
+    return { ex: e.ex, series: e.done.map((s) => ({ kg: s.kg, reps: s.reps, rir: s.rir, ...(s.v ? { v: s.v } : {}) })) };
   });
   const vol = setsOut.reduce((a, s) => a + s.series.reduce((x, y) => x + y.kg * y.reps, 0) * A.mult(s.ex, S.extra), 0);
   const fin = Date.now();
@@ -249,10 +277,10 @@ async function finish() {
   await db.put("sesiones", ses); S.draft = null; await saveDraft(); wakeLock(false); S.ui.pl = {};
   await load(); S.dayIdx = null; closeWk(); drawRest();
   const benchAfter = kf(BANCA); const nSets = setsOut.reduce((a, s) => a + s.series.length, 0);
-  openSheet(`<div style="text-align:center"><div class="xl accent" style="font-size:40px">${ICON.check.replace("<svg", '<svg width="44" height="44"')}</div><h2 style="margin-top:6px">Entreno guardado</h2><p class="muted sm" style="margin:6px 0 0">${esc(ses.dia)} · ${ses.duracion} min</p></div>
-    <div class="grid3" style="margin-top:16px"><div class="card kpi"><span class="label">Series</span><span class="mid">${nSets}</span></div><div class="card kpi"><span class="label">Volumen</span><span class="mid">${fmt(vol / 1000, 1)}<span class="unit">t</span></span></div><div class="card kpi"><span class="label">Récords</span><span class="mid accent">${prs.length}</span></div></div>
+  openSheet(`<div style="text-align:center"><div class="xl" style="font-size:40px">${ICON.check.replace("<svg", '<svg width="44" height="44"')}</div><h2 style="margin-top:6px">Entreno guardado</h2><p class="muted sm" style="margin:6px 0 0">${esc(ses.dia)} · ${ses.duracion} min</p></div>
+    <div class="grid3" style="margin-top:16px"><div class="card kpi"><span class="label">Series</span><span class="mid">${nSets}</span></div><div class="card kpi"><span class="label">Volumen</span><span class="mid">${fmt(vol / 1000, 1)}<span class="unit">t</span></span></div><div class="card kpi"><span class="label">Récords</span><span class="mid">${prs.length}</span></div></div>
     ${prs.length ? `<div class="stack" style="margin-top:12px">${prs.map((p) => `<div class="note"><b>Récord en ${esc(p.ex)}</b>: 1RM estimado ${kg(Math.round(p.e * 10) / 10)} (${sign(p.d, 1, " kg")})</div>`).join("")}</div>` : ""}
-    ${benchAfter && setsOut.some((s) => s.ex === BANCA) ? `<div class="card hero" style="margin-top:12px"><div class="label">Press banca · barra equivalente</div><div class="between" style="position:relative;z-index:1;margin-top:6px"><span class="big">${fmt(barra(benchAfter.level), 1)}<span class="unit" style="color:#fff">kg</span></span><span class="sm">${benchBefore ? sign(barra(benchAfter.level - benchBefore.level), 1, " kg") + " hoy" : ""} · meta ${S.cfg.objetivoBarra}</span></div></div>` : ""}
+    ${benchAfter && setsOut.some((s) => s.ex === BANCA) ? `<div class="card" style="margin-top:12px"><div class="label">Press banca · barra equivalente</div><div class="between" style="margin-top:6px"><span class="big">${fmt(barra(benchAfter.level), 1)}<span class="unit">kg</span></span><span class="sm">${benchBefore ? sign(barra(benchAfter.level - benchBefore.level), 1, " kg") + " hoy" : ""} · meta ${S.cfg.objetivoBarra}</span></div></div>` : ""}
     <button class="btn block" style="margin-top:16px" data-sheet-close>Listo</button>`);
 }
 // Al abrir la app con un entreno reciente a medias, vuelve directamente a él.

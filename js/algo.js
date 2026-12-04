@@ -138,7 +138,7 @@ export function mesoState(sets, cfg, days, hoy, extra = [], cache = {}) {
   let mesoStart = start, deloadWeek = null; const log = [];
   for (let w = start; w < thisW; w = addDays(w, 7)) {
     const fin = addDays(w, 6);
-    if (deloadWeek === w || (cfg.descargaManual && monday(cfg.descargaManual) === w)) { log.push({ semana: w, tipo: "descarga", texto: "Semana de descarga hecha: empieza un mesociclo nuevo." }); mult = Object.fromEntries([...groups].map((g) => [g, 1])); mesoStart = addDays(w, 7); deloadWeek = null; continue; }
+    if (deloadWeek === w || (cfg.descargaManual && monday(cfg.descargaManual) === w) || (cfg.descargaPrevista && monday(cfg.descargaPrevista) === w)) { log.push({ semana: w, tipo: "descarga", texto: "Semana de descarga hecha: empieza un mesociclo nuevo." }); mult = Object.fromEntries([...groups].map((g) => [g, 1])); mesoStart = addDays(w, 7); deloadWeek = null; continue; }
     const status = {}; let down = 0;
     for (const g of groups) {
       const trends = [...exByGroup[g]].map((ex) => { const a = kalmanAt(kf(ex), fin), b = kalmanAt(kf(ex), addDays(w, -1)); return a && b && a.fecha >= w ? (a.level - b.level) / b.level * 100 : null; }).filter((x) => x != null);
@@ -155,10 +155,11 @@ export function mesoState(sets, cfg, days, hoy, extra = [], cache = {}) {
     if (motivo) { deloadWeek = addDays(w, 7); log.push({ semana: deloadWeek, tipo: "aviso", texto: "Descarga programada: " + motivo + "." }); }
   }
   const forced = !!(cfg.descargaManual && monday(cfg.descargaManual) === thisW);
-  const deload = deloadWeek === thisW || forced;
+  const predicted = !!(cfg.descargaPrevista && monday(cfg.descargaPrevista) === thisW);
+  const deload = deloadWeek === thisW || forced || predicted;
   const semana = Math.round(daysBetween(mesoStart, thisW) / 7) + 1;
   const last = [...log].reverse().find((l) => l.tipo === "semana");
-  return { inicio: mesoStart, semana, deload, motivo: forced ? "la pediste tú" : deload ? ((log.find((l) => l.semana === thisW && l.tipo === "aviso") || {}).texto || "").replace("Descarga programada: ", "").replace(/\.$/, "") : null, mult, status: last ? last.status : {}, log };
+  return { inicio: mesoStart, semana, deload, motivo: forced ? "la pediste tú" : predicted && deloadWeek !== thisW ? (cfg.descargaPrevistaMotivo || "el predictor anticipa una meseta") : deload ? ((log.find((l) => l.semana === thisW && l.tipo === "aviso") || {}).texto || "").replace("Descarga programada: ", "").replace(/\.$/, "") : null, mult, status: last ? last.status : {}, log };
 }
 
 // ── Plan de 12 semanas del press ──

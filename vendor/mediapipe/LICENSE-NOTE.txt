@@ -1,0 +1,2 @@
+MediaPipe Tasks Vision 1.2.3 (Apache-2.0) · https://www.npmjs.com/package/@mediapipe/tasks-vision
+Modelos Pose Landmarker lite y full (float16, v1) · https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker

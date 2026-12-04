@@ -1,0 +1,106 @@
+# La ciencia y los algoritmos de Gym Tracker
+
+Objetivo: **maximizar la hipertrofia** de un atleta avanzado que entrena con mancuernas y banco, solo con el móvil.
+Todo el motor son funciones puras en `js/science/` y `js/vision/`, probadas en Node con casos de respuesta conocida (`npm test`).
+
+## 1. Qué hacen las apps líderes y qué mejora esta
+
+| App | Qué hace | Qué se toma y qué se mejora aquí |
+|---|---|---|
+| RP Hypertrophy | Ajusta las series semanales con tus sensaciones: bombeo, agujetas y carga ([ayuda de RP](https://hypertrophy.zendesk.com/hc/en-us/articles/14605661323671)) | Se usa la misma idea, pero la fatiga se separa por tejido (sistema nervioso, músculo y articulación) y se calibra con tus datos |
+| Fitbod | % de recuperación por músculo ([ayuda de Fitbod](https://help.fitbod.me/hc/en-us/articles/360006269014-Muscle-Recovery)) | Aquí el daño muscular tiene una curva con pico a ~20 h, se añade fatiga neuromuscular, carga articular y detección de picos de carga |
+| JuggernautAI | Autorregulación por RPE | La carga sale de un filtro de Kalman serie a serie; la cámara puede estimar el RIR por la pérdida de velocidad |
+| Metric VBT | Velocidad de barra con la cámara ([Metric](https://metric.coach/articles/introducing-real-time-feedback); [validación](https://peerj.com/articles/17789)) | La figura 3D mide la mancuerna o el cuerpo, el recorrido, la colocación del móvil y en qué punto del movimiento frenas |
+| Hevy y Strong | Registro rápido | El registro es igual de rápido y además sincroniza el móvil y el ordenador sin un servidor de terceros |
+
+## 2. Hipertrofia: palancas con más evidencia
+- **Proximidad al fallo.** La hipertrofia aumenta cuanto más cerca del fallo se termina la serie; la fuerza depende menos de ello ([Robinson et al. 2024](https://rke.abertay.ac.uk/en/publications/exploring-the-dose-response-relationship-between-estimated-resist/); [Refalo 2023](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9935748/)). Por defecto se trabaja a RIR 0–2.
+- **Volumen.** Hay una relación dosis-respuesta con rendimientos decrecientes ([Schoenfeld 2017](https://pubmed.ncbi.nlm.nih.gov/27433992/); [Pelland et al. 2024](https://sportrxiv.org/index.php/server/preprint/view/460)). Las series de músculos secundarios cuentan como 0,5.
+- **Músculo largo.** El entrenamiento con el músculo estirado y las parciales en posición alargada dan igual o más hipertrofia ([revisión de 2025](https://pmc.ncbi.nlm.nih.gov/articles/PMC12869050); [Stronger by Science](https://www.strongerbyscience.com/stretch-mediated-hypertrophy/)).
+- **Descanso** de más de 60–90 s: beneficio pequeño ([Singer 2024](https://www.frontiersin.org/articles/10.3389/fspor.2024.1429789/full)).
+- **Descarga** de 1 semana: no resta hipertrofia ([Coleman 2024](https://peerj.com/articles/16777)).
+- **Pérdida de velocidad.** Con umbrales mayores de ~25 % hay algo más de hipertrofia ([revisión VL 2023](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9807551/)).
+
+## 3. Fuerza y carga (`js/algo.js`)
+1. Se calcula el 1RM estimado de cada serie con la tabla RIR/RPE de Tuchscherer: %1RM = f(reps + RIR).
+2. Un filtro de Kalman, con nivel y tendencia amortiguada, procesa las sesiones. El ruido de medida crece con las reps y con el RIR.
+3. Ajuste serie a serie: actualización bayesiana con 2 % de fatiga por serie y un umbral de medio escalón para no cambiar de mancuerna a cada serie.
+
+## 4. Fatiga por tejido (`js/science/fatigue.js`)
+Para cada serie, con I = %1RM implícito y E = e^(−0,4·RIR):
+
+- **Sistema nervioso:** `snc · (I/0,75)² · (0,35 + 0,65E)`. Decae como e^(−t/26 h) ([Morán-Navarro 2017](https://pubmed.ncbi.nlm.nih.gov/28965198/); [Pareja-Blanco 2020](https://pubmed.ncbi.nlm.nih.gov/30036284/)).
+- **Músculo** (por grupo, reparto 1 / 0,5): `daño · √(reps/10) · (0,3 + 0,7E) · novedad`. La novedad es 1 + 0,6·e^(−n/2), donde n es el número de veces que hiciste el ejercicio en las últimas 6 semanas (efecto de la serie repetida).
+  Su núcleo temporal es `0,6·e^(−t/6h) + (t/20h)·e^(1 − t/20h)`: fatiga aguda más un daño con pico a ~20 h que se resuelve a las 72–96 h.
+- **Articulación:** `coef_j · (I/0,75)^1,5 · √(reps/8)`. Decae como e^(−t/40 h); la síntesis de colágeno sigue elevada unas 72 h ([Miller 2005](https://pmc.ncbi.nlm.nih.gov/articles/PMC1474228)).
+  Además se compara la carga aguda (7 días) con la crónica (28 días): un pico ≥ 1,5× indica riesgo.
+
+Cada ejercicio tiene un perfil en `profiles.js` con su demanda neural, su susceptibilidad al daño (sesgo de estiramiento), el estrés de cada una de las 7 articulaciones y su curva de exigencia.
+
+**Ajustes en la siguiente sesión:**
+
+| Condición | Ajuste |
+|---|---|
+| Músculo ≥ 60 % | −1 serie |
+| Músculo ≥ 85 % | −2 series y una variante con menos estiramiento |
+| Sistema nervioso ≥ 50 % (solo compuestos) | RIR +1 y −2,5 % de carga |
+| Sistema nervioso ≥ 75 % (solo compuestos) | RIR +1, −5 % de carga y −1 serie |
+| Articulación ≥ 65 % o pico de carga | −10 % de carga, +3 reps y una variante más amable con esa articulación |
+
+**Calibración:** las agujetas, las molestias y la energía (o la velocidad de la primera rep frente a tu perfil carga–velocidad) ajustan una ganancia individual por compartimento. El paso es multiplicativo y la ganancia se limita a 0,5–2.
+
+## 5. Predictor de mesetas (`js/science/plateau.js`)
+- **A. Tendencia.** Regresión cuadrática ponderada sobre ln(1RM semanal del Kalman) en 6 semanas, con un prior suave en la curvatura. La pendiente es tu ritmo. La meseta es la semana en que la pendiente cae de 0,1 %/sem.
+  La incertidumbre se propaga por Monte Carlo y da la probabilidad de estancarte en 1, 2, 3 y 4 semanas.
+- **B. Fitness–fatiga** ([Banister en entrenamiento de fuerza](https://link.springer.com/article/10.1007/s12283-020-00337-8)). p = p0 + k1·F − k2·G, con τ1 = 35 d y τ2 = 8 d. El impulso es la dosis muscular diaria. Con τ fijos el ajuste es lineal (con regularización ridge y k ≥ 0).
+  Se simulan 28 días: seguir igual frente a descargar ya.
+- **C. Señales.**
+  - El volumen sube sin que suba la fuerza.
+  - El RIR baja cada vez más.
+  - La intensidad relativa es más alta para el mismo 1RM.
+  - La fatiga neuromuscular de la semana es alta.
+  - Pasan 3 semanas sin récord.
+- **Decisión.** La descarga se programa si la pide el ejercicio objetivo o la mitad de los principales. Se guarda en los datos sincronizados y se puede cancelar o adelantar.
+
+## 6. Visión artificial (`js/vision/`)
+- **Pose.** MediaPipe Pose Landmarker 1.2.3, modelo «full», funciona en el móvil ([documentación](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js)). Da 33 puntos 3D en metros centrados en la cadera. **No se muestra, guarda ni envía ninguna imagen**: solo se dibuja la figura.
+- **Vertical real.** Se usa la gravedad del acelerómetro (DeviceMotion), que no tiene bloqueo de cardán con el móvil en vertical. La regla de nivel indica la inclinación y el giro.
+- **Escala.** Se estima la estatura con el muslo y la pierna (≈ 49 % de la estatura, Drillis y Contini) y se compara con tu altura.
+- **Punto de referencia.** En ejercicios de pie se mide contra los tobillos; tumbado, contra la cadera (los puntos 3D están centrados en la cadera).
+- **Repeticiones.** Filtro One Euro, picos con histéresis y cierre por pausa. Por repetición se obtiene el recorrido, la velocidad media concéntrica, el pico, las duraciones y un perfil de velocidad por posición de 20 tramos.
+- **Colocación.** Se recomienda por patrón: vista lateral o frontal, móvil vertical u horizontal, altura y distancia. En vivo se comprueban el nivel, el encuadre, la vista detectada y que el móvil esté quieto. La colocación se guarda con cada serie.
+- **Detección del ejercicio.** Rasgos biomecánicos (inclinación del tronco, qué articulación se mueve, muñecas sobre la cabeza, zancada, simetría) puntuados con reglas suaves.
+
+## 7. Autorregulación por velocidad (`js/science/vbt.js`)
+- **Pérdida de velocidad.** VL = (mejor de las 3 primeras − última) / mejor.
+- **RIR estimado.** Extrapolación con la pendiente de Theil–Sen hasta la velocidad mínima al fallo. Esa velocidad se personaliza con tus series a RIR 0, porque la relación velocidad–RIR es individual ([Jukic 2024](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10901726/); [PeerJ 2025](https://peerj.com/articles/19797)).
+- **Precisión.** La velocidad con vídeo de móvil es válida pero menos precisa que un encoder ([apps de móvil frente a transductor](https://pmc.ncbi.nlm.nih.gov/articles/PMC11575817)). Por eso las decisiones pesan más los cambios relativos.
+- **Consejos en vivo, con matices:**
+  - Para si el recorrido cae un 20 %.
+  - Avisa de un rebote que no es recuperación.
+  - Avisa de una caída temprana, que puede deberse a la carga o al calentamiento.
+  - Para por RIR o por el umbral de VL.
+  - Avisa de una repetición lenta.
+  - Avisa en las últimas reps.
+- **Tras la serie:**
+  - Sube un escalón si sobraban reps.
+  - Baja un escalón si la velocidad cae antes de llegar al mínimo de reps.
+  - Avisa de fatiga entre series si la primera rep es un 15 % más lenta que en la primera serie.
+  - Da la disposición del día: tu velocidad con ese peso frente a tu perfil carga–velocidad.
+
+## 8. Curvas de fuerza (`js/science/curves.js`)
+- Con la velocidad por posición se calcula la aceleración, a = v·dv/dx. La fuerza relativa en cada punto es d(x)·(1 + a/g), donde d(x) es la curva de exigencia de la variante.
+- La **zona de estancamiento** es el primer mínimo de velocidad tras el pico con reaceleración posterior, o un hundimiento de la aceleración antes del pico ([Martínez-Cava 2019](https://jssm.org/jssm-18-645.xml-Fulltext); [Kompf y Arandjelović 2016](https://link.springer.com/article/10.1007/s40279-016-0615-9)).
+  Una rep que no completa el recorrido marca el fallo en el punto donde se paró. Sin cámara, puedes marcar a mano si fallaste abajo, en medio o arriba.
+- **Interpretación.**
+  - Si fallas donde la variante exige más, es lo esperable.
+  - Si no, es una debilidad específica de ese ángulo.
+  - Las variantes propuestas cargan justo esa zona: pausas, 1¼, parciales alargadas y variantes de la biblioteca.
+
+## 9. Sincronización (`js/sync.js`)
+- El repositorio privado `gym-tracker-data` guarda fragmentos JSON: kv, cuerpo, diario y sesiones por mes.
+- La fusión es registro a registro: gana la versión más reciente, y los borrados viajan como lápidas.
+- Si dos dispositivos suben a la vez, GitHub rechaza una subida (sha distinto); el dispositivo vuelve a bajar, fusiona y reintenta.
+- Para vincular otro dispositivo se usa un QR o un código.
+- La prueba de extremo a extremo está en `tests/sync.e2e.mjs`.
+- El token es de grano fino, limitado a ese repositorio con permiso Contents ([plantillas de token](https://github.blog/changelog/2025-08-26-template-urls-for-fine-grained-pats-and-updated-permissions-ui)), y se guarda solo en cada dispositivo.
