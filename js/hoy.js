@@ -78,14 +78,15 @@ view("hoy", () => {
       <button class="card tap" data-go="analisis/historial" aria-label="Últimos 30 días: ${ses30.length} entrenos. Ver historial">
         <div class="ch"><span class="t">Últimos 30 días</span><span class="t">${ses30.length} · objetivo ${S.cfg.dps}/sem <span class="chev">${ICON.chev}</span></span></div>
         <div class="month" aria-hidden="true">${cells}</div></button>
-      <div class="duo">
+    </div>
+    <div class="sec-h">Carga y recuperación</div>
+      <div class="duo c6">
         <button class="card tap" data-go="analisis/volumen" aria-label="Volumen de las últimas 8 semanas"><div class="ch"><span class="t">${ICON.kgw} Volumen</span></div><div class="xs dim">Tendencia 8 semanas</div>
           <div class="mid" style="margin-top:10px">${kfmt(weeks.reduce((a, b) => a + b, 0))}<span class="unit">kg</span></div><div class="spark"><canvas id="chVol" aria-hidden="true"></canvas></div></button>
         <div class="card"><div class="ch"><span class="t">${ICON.dumb} Esta semana</span></div><div class="xs dim">Reps diarias</div>
           <div class="between" style="margin-top:10px"><span class="mid">${repsW}<span class="unit">reps</span></span>${repsPrevW ? `<span class="xs b ${repsW >= repsPrevW ? "" : "accent"}">${sign(pctDelta(repsW, repsPrevW), 0, "%")}</span>` : ""}</div>
           <div class="wkbars" role="img" aria-label="Repeticiones por día esta semana">${wk.map((x, i) => `<div class="b">${x.reps ? `<em>${x.reps}</em>` : ""}<i class="${x.d === H ? "on" : ""}" style="height:${x.reps ? Math.max(6, (x.reps / maxR) * 52) : 4}px"></i><small>${"LMXJVSD"[i]}</small></div>`).join("")}</div></div>
       </div>
-    </div>
     <button class="card tap c6" data-go="analisis/fatiga" aria-label="Fatiga por tejido">
       <div class="ch"><span class="t">${ICON.bolt} Fatiga por tejido</span><span class="chev">${ICON.chev}</span></div>
       <div class="tissue">
@@ -94,18 +95,22 @@ view("hoy", () => {
         <div class="r"><span>Articulación<small>${esc(JOINT_LABEL[tj[0]] || "—")}</small></span>${meter(tj[1])}<span class="n">${tj[1]}%</span></div>
       </div>
       <div class="xs muted" style="margin-top:12px;line-height:1.5">${acwr ? `<b class="accent">Pico de carga en ${esc(JOINT_LABEL[acwr[0]].toLowerCase())}: ${dec(acwr[1], 1)}× tu media.</b> ` : ""}${tp.ajustes ? `Hoy ajusto ${tp.ajustes} ${tp.ajustes > 1 ? "cosas" : "cosa"} de la sesión por fatiga.` : f.snc + tm[1] + tj[1] < 60 ? "Recuperado: sesión completa." : "Fatiga dentro de lo normal para la sesión de hoy."}</div></button>
+    <div class="sec-h">Progreso</div>
     <button class="card tap c6" data-go="analisis/meseta" aria-label="Predictor de mesetas">
       <div class="ch"><span class="t">${ICON.trend} Predictor de mesetas</span><span class="chev">${ICON.chev}</span></div>
       ${main ? `<div style="margin-top:10px"><div class="b sm">${esc(main.ex)}</div><div class="sm muted" style="margin-top:4px;line-height:1.5">${esc(main.texto)}</div></div><div class="chart sm" style="height:96px"><canvas id="chPl" aria-hidden="true"></canvas></div>` : `<div class="sm muted" style="margin-top:10px;line-height:1.5">Necesito 4 semanas con tus ejercicios principales para predecir cuándo te estancarás.</div>`}
       ${dl ? `<div class="note warn" style="margin-top:10px"><b>Descarga programada</b> · semana del ${esc(date(dl.lunes, { day: "numeric", month: "short" }))}: ${esc(dl.motivo)}${dl.por && (!main || dl.por !== main.ex) ? ` (${esc(dl.por)})` : ""}.</div>` : m.deload ? `<div class="note warn" style="margin-top:10px"><b>Semana de descarga</b>: ${esc(m.motivo || "toca recuperar")}.</div>` : ""}</button>
-    <button class="card tap c6" data-go="analisis/cuerpo" aria-label="Peso corporal">
-      <div class="ch"><span class="t">${ICON.person} Peso corporal</span><span class="chev">${ICON.chev}</span></div>
-      <div class="between" style="margin-top:10px;align-items:flex-end"><span class="mid">${peso ? fmt(peso, 1) : "—"}<span class="unit">kg</span></span><span class="xs muted" style="text-align:right">${pObj && peso ? `Objetivo ${fmt(pObj, 1)} · ${fmt(Math.abs(pObj - peso), 1)} kg ${pObj > peso ? "por ganar" : "por perder"}` : rate ? sign(rate.kgWk, 2, " kg/sem") : "Añade pesajes"}</span></div>
-      <div class="chart sm" style="height:80px"><canvas id="chPeso" aria-hidden="true"></canvas></div></button>
-    <button class="card tap c6" data-go="entreno/objetivo" aria-label="Objetivo de press de banca">
-      <div class="ch"><span class="t">${ICON.trend} Objetivo press banca</span><span class="chev">${ICON.chev}</span></div>
-      <div class="row" style="gap:16px;margin-top:12px">${ring(cur ? cur / goal : 0, 76, 8, `<b style="font-size:13px">${cur ? Math.round((cur / goal) * 100) + "%" : "—"}</b>`)}
-        <div><div class="mid">${cur ? fmt(cur, 1) : "—"}<span class="unit">/ ${goal} kg</span></div><div class="xs muted" style="margin-top:4px">barra equivalente · ${k ? sign(barra(k.trend), 2, " kg/sem") : "registra un press"}</div></div></div></button>
+    <div class="c6 grid2">
+      <button class="card tap tile" data-go="entreno/objetivo" aria-label="Objetivo de press de banca: ${cur ? Math.round((cur / goal) * 100) : 0} %">
+        <span class="ch"><span class="t">Press banca</span></span>
+        <div class="row" style="gap:10px;margin-top:4px">${ring(cur ? cur / goal : 0, 56, 7, `<b style="font-size:11px">${cur ? Math.round((cur / goal) * 100) + "%" : "—"}</b>`)}<div style="min-width:0"><div class="mid">${cur ? fmt(cur, 1) : "—"}<span class="unit">kg</span></div><div class="xs muted">de ${goal} con barra</div></div></div>
+        <span class="xs foot ${k && k.trend > 0 ? "b" : "muted"}">${k ? sign(barra(k.trend), 2, " kg/sem") : "Registra un press"}</span></button>
+      <button class="card tap tile" data-go="analisis/cuerpo" aria-label="Peso corporal">
+        <span class="ch"><span class="t">Peso</span></span>
+        <div class="mid" style="margin-top:2px">${peso ? fmt(peso, 1) : "—"}<span class="unit">kg</span></div>
+        <div class="chart sm" style="height:44px;margin:2px 0 0"><canvas id="chPeso" aria-hidden="true"></canvas></div>
+        <span class="xs foot muted">${pObj && peso ? `${fmt(Math.abs(pObj - peso), 1)} kg ${pObj > peso ? "por ganar" : "por perder"}` : rate ? sign(rate.kgWk, 2, " kg/sem") : "Añade pesajes"}</span></button>
+    </div>
   </div>`;
   return { html, after: () => {
     const c = col();

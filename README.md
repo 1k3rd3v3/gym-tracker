@@ -2,7 +2,7 @@
 
 App web instalable (PWA) de **hipertrofia** para atletas avanzados que entrenan con **mancuernas y banco**, solo con el móvil.
 
-- **Diseño:** monocromo, con el rojo solo como acento, y accesible. Se instala en Android, iPhone y ordenador, y sincroniza el móvil con el ordenador.
+- **Diseño:** cristal esmerilado redondeado y monocromo, con el rojo solo para avisos, y accesible. Se instala en Android, iPhone y ordenador, y sincroniza el móvil con el ordenador.
 
 **[Abrir la app](https://1k3rd3v3.github.io/gym-tracker/)** · [La ciencia detrás](docs/CIENCIA.md)
 
@@ -16,9 +16,10 @@ App web instalable (PWA) de **hipertrofia** para atletas avanzados que entrenan 
   Con ellos ajusta las series, el RIR, la carga y las variantes de las próximas sesiones.
 - **Predictor de mesetas:** analiza 6 semanas de fuerza, volumen e intensidad con una tendencia con curvatura, un modelo fitness–fatiga ajustado a ti y varias señales. Predice cuándo te estancarás y programa la descarga.
 - **Cámara (visión artificial):** MediaPipe Pose convierte tu cuerpo en una figura de líneas; nunca se muestra ni guarda la imagen. Con esa figura:
-  - mide el recorrido y la velocidad de cada repetición,
-  - detecta el ejercicio,
-  - guía la colocación del móvil con una regla de nivel y comprobaciones de encuadre y vista, y registra su ángulo y posición,
+  - mide el recorrido y la velocidad de cada repetición fusionando la imagen y el 3D, con filtro de Kalman y suavizado RTS, escala por tus segmentos y huesos rígidos,
+  - analiza la técnica de cada repetición (balanceo, impulso de piernas, asimetría, recorrido parcial, bajada rápida, rebote, rodillas hacia dentro),
+  - detecta el ejercicio y aprende cómo haces tú cada uno,
+  - guía la colocación del móvil con una regla de nivel y comprobaciones de encuadre, vista y luz, y registra su ángulo y posición,
   - autorregula por velocidad: te dice cuándo parar o bajar el peso, con matices.
 - **Curvas de fuerza:** detecta en qué punto del movimiento fallas, ya sea con la cámara o marcándolo a mano, y te propone variantes biomecánicas para esa zona.
 - **Entreno:**
@@ -45,4 +46,5 @@ python3 -m http.server 8000      # abre http://localhost:8000 (el service worker
 npm test                         # motor científico y visión
 GT_TOKEN=$(gh auth token) node tests/sync.e2e.mjs   # sincronización real en una carpeta temporal
 ```
+En el navegador, `await import("/tests/harness-camara.js").then((m) => m.run("squat"))` recorre la cámara completa con una figura sintética.
 Al publicar cambios, sube `VERSION` en `sw.js`.

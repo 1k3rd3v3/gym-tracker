@@ -3,7 +3,7 @@
 // para que el borrado viaje a tus otros dispositivos. Cada cambio marca su fragmento como pendiente de subir.
 const NAME = "gym100", VERSION = 2;
 export const STORES = { kv: "k", sesiones: "id", cuerpo: "fecha", diario: "fecha" };
-export const SYNC_KV = new Set(["config", "rutina", "biblioteca", "meta", "fatigaCal", "vbt", "curvas"]);
+export const SYNC_KV = new Set(["config", "rutina", "biblioteca", "meta", "fatigaCal", "vbt", "curvas", "vision"]);
 let dbp = null; let onChange = null;
 export const setOnChange = (fn) => (onChange = fn);
 

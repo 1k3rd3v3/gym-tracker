@@ -7,6 +7,10 @@ import { checkFraming, viewFrom, recommend } from "../js/vision/placement.js";
 import { setCurve, repCurve } from "../js/science/curves.js";
 import { profile } from "../js/science/profiles.js";
 import { liveAdvice } from "../js/science/vbt.js";
+import { KalmanCA, rtsSmooth, noiseSigma } from "../js/vision/filters.js";
+import { Measure, scaleSample } from "../js/vision/measure.js";
+import { analyzeRep, summarizeTechnique } from "../js/vision/technique.js";
+import { features, learn, Voter } from "../js/vision/classify.js";
 
 let ok = 0; const t = (name, fn) => { try { fn(); ok++; console.log("✓", name); } catch (e) { console.error("✗", name, "\n ", e.stack.split("\n").slice(0, 3).join("\n ")); process.exitCode = 1; } };
 let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646; const noise = (s) => (rnd() - 0.5) * 2 * s;
@@ -34,7 +38,7 @@ function benchFrames(nReps = 6, fps = 30) {
     const ecc = Math.round(1.1 * fps); for (let i = 0; i < ecc; i++) push(hi - rom * (1 - Math.cos((Math.PI * i) / ecc)) / 2);
     for (let i = 0; i < 4; i++) push(lo);
     const mcv = 0.5 - 0.04 * r; const T = rom / mcv; const N = Math.round(T * fps);
-    const shape = Array.from({ length: N }, (_, i) => { const u = (i + 0.5) / N; return Math.max(0.05, Math.pow(Math.sin(Math.PI * u), 0.7) - (0.3 + 0.08 * r) * Math.exp(-((u - 0.6) ** 2) / 0.006)); });
+    const shape = Array.from({ length: N }, (_, i) => { const u = (i + 0.5) / N; return Math.max(0.05, Math.pow(Math.sin(Math.PI * u), 0.7) - (0.3 + 0.08 * r) * Math.exp(-((u - 0.5) ** 2) / 0.006)); });
     const tot = shape.reduce((a, b) => a + b, 0); let acc = 0; for (let i = 0; i < N; i++) { acc += shape[i]; push(lo + (rom * acc) / tot); }
     for (let i = 0; i < 10; i++) push(hi);
   }
@@ -96,5 +100,54 @@ t("encuadre y vista", () => {
   [[11, 0.5, 0.3], [12, 0.51, 0.3], [13, 0.52, 0.42], [14, 0.53, 0.42], [15, 0.55, 0.52], [16, 0.56, 0.52], [23, 0.5, 0.55], [24, 0.5, 0.55], [25, 0.55, 0.72], [26, 0.55, 0.72], [27, 0.5, 0.9], [28, 0.5, 0.9]].forEach(([i, x, y]) => Object.assign(lms[i], { x, y }));
   assert.equal(checkFraming(lms, "squat").ok, true); assert.equal(viewFrom(lms), "lateral");
   assert.equal(recommend("press_h").orientacion, "horizontal"); assert.equal(recommend("squat").orientacion, "vertical");
+});
+
+// ── v2: filtros, medida métrica, técnica y detector que aprende ──
+const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+t("Kalman + RTS: velocidad limpia con ruido de 1 cm", () => {
+  const ts = [], zs = [], vt = []; for (let i = 0; i < 120; i++) { const tt = i / 30; ts.push(tt); zs.push(0.2 * Math.sin(2 * tt) + 0.01 * gauss()); vt.push(0.4 * Math.cos(2 * tt)); }
+  const kf = new KalmanCA({ q: 60, r: 1e-4 }); const vf = ts.map((tt, i) => kf.step(tt, zs[i]).v); const sm = rtsSmooth(ts, zs, ts.map(() => 1e-4), 60);
+  const rmse = (a) => Math.sqrt(a.slice(15, -5).reduce((s2, v, i) => s2 + (v - vt[i + 15]) ** 2, 0) / (a.length - 20));
+  const fd = zs.map((z, i) => (i ? (z - zs[i - 1]) * 30 : 0));
+  assert.ok(rmse(sm.v) < rmse(vf) && rmse(sm.v) < 0.06 && rmse(fd) > 3 * rmse(sm.v), `rts ${rmse(sm.v).toFixed(3)} kf ${rmse(vf).toFixed(3)} dif ${rmse(fd).toFixed(3)}`);
+  const sg = noiseSigma(zs.map((z, i) => z - 0.2 * Math.sin(2 * ts[i]))); assert.ok(sg > 0.006 && sg < 0.015, "sigma " + sg);
+});
+t("MCV con ruido de 1 cm: error medio < 6 % (el contador anterior daba ~10 %)", () => {
+  const errs = []; for (let trial = 0; trial < 6; trial++) {
+    const rc = new RepCounter({ minRom: 0.05, r: 1e-4 }); let tt = 0; const truth = []; const reps = []; const push = (y) => { const r = rc.push(tt, y + 0.01 * gauss(), null, 1); if (r) reps.push(r); tt += 1 / 30; };
+    for (let i = 0; i < 10; i++) push(0.45);
+    for (let r = 0; r < 6; r++) { for (let i = 0; i < 42; i++) push(0.45 * (1 + Math.cos((Math.PI * i) / 42)) / 2); for (let i = 0; i < 5; i++) push(0); const mcv = (0.35 + 0.04 * trial) * (1 - 0.07 * r); const N = Math.round((0.45 / mcv) * 30); const sh = Array.from({ length: N }, (_, i) => Math.pow(Math.sin((Math.PI * (i + 0.5)) / N), 0.8)); const tot = sh.reduce((a, b) => a + b, 0); let acc = 0; const t0 = tt; for (let i = 0; i < N; i++) { acc += sh[i]; push((0.45 * acc) / tot); } truth.push(0.45 / (tt - t0)); for (let i = 0; i < 15; i++) push(0.45); }
+    for (let i = 0; i < 90; i++) push(0.45);
+    assert.equal(reps.length, 6, "reps " + reps.length); reps.forEach((r, i) => errs.push(Math.abs(r.mcv - truth[i]) / truth[i]));
+  }
+  const m = errs.reduce((a, b) => a + b, 0) / errs.length; assert.ok(m < 0.06, "error medio " + (m * 100).toFixed(1) + " %");
+});
+t("medida métrica: escala por segmentos y fusión imagen + 3D", () => {
+  const K = 2.1, asp = 9 / 16; const toImg = (w, cx = 0.5, cy = 0.55) => w.map((p) => ({ x: cx + p.x / (K * asp), y: cy + p.y / K, visibility: 0.95 }));
+  const pb = profile("Press banca plano con mancuernas"); const m = new Measure(pb, { altura: 1.75 }); const base = bench[0].w;
+  for (let i = 0; i < 60; i++) { const w = base.map((p) => ({ ...p, z: p.z + 0.02 * gauss() })); const wn = w.map((p) => ({ ...p, x: p.x + 0.008 * gauss(), y: p.y + 0.008 * gauss() })); const im = toImg(w).map((p) => ({ ...p, x: p.x + 0.0012 * gauss(), y: p.y + 0.0012 * gauss() })); m.calibrate(im, wn, asp, UP, "I"); }
+  const cal = m.finish({ scale: 1 }); assert.ok(Math.abs(cal.k - K) / K < 0.05, "k " + cal.k); assert.ok(cal.wImg > 0.75, "peso imagen " + cal.wImg);
+  const k1 = scaleSample(toImg(base), base, asp); assert.ok(Math.abs(k1 - K) < 0.05, "k1 " + k1);
+  // La altura fusionada sigue el desplazamiento real de la muñeca.
+  const w2 = base.map((p, i) => (i === 15 ? { ...p, y: p.y - 0.1 } : p)); const h1 = m.height(toImg(base), base, asp, UP, "I").h, h2 = m.height(toImg(w2), w2, asp, UP, "I").h;
+  assert.ok(Math.abs(h2 - h1 - 0.1) < 0.01, "dh " + (h2 - h1));
+  // Huesos rígidos: la longitud del antebrazo se respeta aunque la profundidad venga con ruido.
+  const wz = base.map((p, i) => (i === 15 ? { ...p, z: p.z + 0.2 } : p)); const c = m.constrain(wz); const L = Math.hypot(c[15].x - c[13].x, c[15].y - c[13].y, c[15].z - c[13].z);
+  assert.ok(Math.abs(L - m.bones["13-15"]) < 1e-6, "hueso " + L);
+});
+t("técnica: balanceo, asimetría, parcial y bajada rápida", () => {
+  const aux = (n, f) => Array.from({ length: n }, (_, i) => f(i / (n - 1)));
+  const curl = { rom: 0.4, eccDur: 0.5, pausaAbajo: 0.2, conDur: 1, tpv: 0.5, aux: aux(20, (u) => ({ t: u, tr: 5 + 25 * Math.sin(Math.PI * u), knee: 175, wl: u * 0.4, wr: u * 0.25, vl: 0.9, vr: 0.9 })) };
+  const f = analyzeRep(curl, { pattern: "curl", romRef: 0.5 }); const ks = f.map((x) => x.k);
+  assert.ok(ks.includes("balanceo") && ks.includes("asimetria") && ks.includes("parcial") && ks.includes("excentrica"), ks.join(","));
+  const clean = analyzeRep({ rom: 0.5, eccDur: 1.8, pausaAbajo: 0.3, conDur: 1, tpv: 0.5, aux: aux(20, (u) => ({ t: u, tr: 4, knee: 176, wl: u * 0.5, wr: u * 0.5, vl: 0.9, vr: 0.9 })) }, { pattern: "curl", romRef: 0.5 });
+  assert.equal(clean.length, 0, JSON.stringify(clean));
+  const sm = summarizeTechnique([{ faltas: f }, { faltas: [] }]); assert.equal(sm.limpias, 1); assert.ok(sm.consejo);
+});
+t("detector: aprende de tus series y el votante estabiliza", () => {
+  const F = features(bench.slice(0, 160)); const model = learn(learn({}, F, "press_h"), F, "press_h"); assert.equal(model.press_h.length, 2);
+  const d = detect(bench.slice(0, 160), { personal: model, expected: "Press banca plano con mancuernas" }); assert.equal(d.pattern, "press_h"); assert.ok(d.personal && d.conf > 0.5, "conf " + d.conf);
+  const v = new Voter(); assert.equal(v.push(d), null); const r = v.push(d); assert.ok(r && r.estable && r.pattern === "press_h");
+  const sqd = detect(sq.slice(0, 150), { candidates: ["Sentadilla goblet"] }); assert.equal(sqd.pattern, "squat"); assert.equal(sqd.ex, "Sentadilla goblet");
 });
 console.log(`\n${ok} pruebas superadas${process.exitCode ? " · HAY FALLOS" : ""}`);

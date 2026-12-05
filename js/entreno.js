@@ -11,6 +11,7 @@ import { adjustRows, recordVision, vbtOf, readinessFromVel, vbtAfter } from "./e
 import { setCurve, REGION_LABEL, REGION_DONDE } from "./science/curves.js";
 import { profile } from "./science/profiles.js";
 
+const TEC_LABEL = { balanceo: "balanceo", piernas: "impulso de piernas", asimetria: "asimetría", parcial: "recorrido parcial", excentrica: "bajada rápida", rebote: "rebote", valgo: "rodillas hacia dentro" };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, Math.round(s % 60))).padStart(2, "0")}`;
 const isComp = (ex) => (info(ex) || [])[3] === "Compuesto";
 const left = (e) => !e.skip && e.done.length < e.series;
@@ -88,12 +89,12 @@ function exBlock(d, i) {
       <div class="grid2"><div class="stepper md"><button data-w="kg" data-d="-1" aria-label="Menos peso">−</button><div class="v"><b id="inKg">${kgn(e.inp.kg)}</b><small>kg</small></div><button data-w="kg" data-d="1" aria-label="Más peso">+</button></div>
         <div class="stepper md"><button data-w="reps" data-d="-1" aria-label="Menos repeticiones">−</button><div class="v"><b id="inReps">${e.inp.reps}</b><small>reps</small></div><button data-w="reps" data-d="1" aria-label="Más repeticiones">+</button></div></div>
       <div class="field"><span>Reps que te quedaban (RIR)</span><div class="rirs">${[0, 1, 2, 3, 4].map((v) => `<button data-w="rir" data-v="${v}" aria-pressed="${v === e.inp.rir}">${v}${v === 4 ? "+" : ""}</button>`).join("")}</div></div>
-      <div class="grid2"><button class="btn sec" data-w="cam">${ICON.cam} Cámara</button><button class="btn" data-w="log">${ICON.check} Serie hecha</button></div></div>` : "";
+      <div class="grid2"><button class="btn sec" data-w="cam">${ICON.cam} Cámara</button><button class="btn" data-w="log" aria-label="Serie hecha">${ICON.check} Hecha</button></div></div>` : "";
   const todo = []; for (let j = n + 1; j < e.series; j++) todo.push(`<div class="setrow todo"><span class="n">${j + 1}</span><span class="v">${e.next ? kgn(e.next) : "—"}<small>kg</small></span><span class="v">${e.tgt}<small>reps</small></span><span class="xs muted">RIR ${e.rir}</span><span class="ok"></span></div>`);
   const nextIdx = d.ex.findIndex((x, j) => j > i && left(x)); const anyLeft = d.ex.some(left);
   const notes = [e.adj, e.nota && esc(e.nota), e.planNota && `<b>${esc(e.fase)}.</b> ${esc(e.planNota)}`].filter(Boolean);
   const fatNote = (e.ajustes || []).length ? `<details class="tech" style="margin-top:10px"><summary>${ICON.bolt.replace("<svg", '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Ajustado por fatiga (${e.ajustes.length})</summary>${e.ajustes.map((a) => `<p><b>${esc(a.texto)}</b><br><span class="muted">${esc(a.por)}</span>${a.alt && a.alt.length ? `<br>Alternativa: ${a.alt.map(esc).join(" o ")}.` : ""}</p>`).join("")}</details>` : "";
-  const camNote = e.cam ? `<div class="note" style="margin-top:10px"><b>Cámara:</b> ${e.cam.mcv.length} reps · pérdida de velocidad ${Math.round(e.cam.vl * 100)} %${e.cam.rir != null ? ` · RIR estimado ~${Math.round(e.cam.rir)}` : ""}${e.cam.stick ? ` · frenas ${esc(REGION_DONDE[e.cam.stick])}` : ""}. Revisa reps y RIR y pulsa «Serie hecha».</div>` : "";
+  const camNote = e.cam ? `<div class="note" style="margin-top:10px"><b>Cámara:</b> ${e.cam.mcv.length} reps · pérdida de velocidad ${Math.round(e.cam.vl * 100)} %${e.cam.rir != null ? ` · RIR estimado ~${Math.round(e.cam.rir)}` : ""}${e.cam.stick ? ` · frenas ${esc(REGION_DONDE[e.cam.stick])}` : ""}${e.cam.tec && e.cam.tec.length ? ` · técnica: ${esc(e.cam.tec.map((f) => TEC_LABEL[f.k] || f.k).join(", "))}` : ""}. Revisa reps y RIR y pulsa «Serie hecha».</div>` : "";
   const failAsk = e.askFail ? `<div class="card" style="margin-top:10px;padding:14px"><b class="sm">¿En qué parte del movimiento se paró la última rep?</b><div class="seg" style="margin-top:10px"><button data-w="fail" data-r="inferior">Abajo</button><button data-w="fail" data-r="media">Medio</button><button data-w="fail" data-r="superior">Arriba</button></div><p class="xs muted" style="margin:8px 0 0">Con esto construyo tu curva de fuerza aunque no uses la cámara.</p></div>` : "";
   return `<div class="ex-head">
       <div class="label">${esc(e.lbl)}${sup ? " · superserie" : ""} · ${esc(inf[1] || "")}${inf[4] ? " · " + esc(inf[4]) : ""}</div>
@@ -132,7 +133,7 @@ document.addEventListener("click", async (ev) => {
   if (w === "finish") return finishSheet();
   if (w === "cam") return openCamera({ ex: e.ex, rirTarget: e.rir, kg: e.inp.kg, candidates: d.ex.map((x) => x.ex), onDone: async (res) => {
     if (!res || !res.reps.length) return; const sc = setCurve(res.reps, profile(e.ex, S.extra).demanda); const reg = sc ? Object.entries(sc.hist).sort((a, b) => b[1] - a[1])[0] : null;
-    e.cam = { vl: Math.round(res.metrics.vl * 100) / 100, mcv: res.reps.map((r) => Math.round(r.mcv * 100) / 100), rom: res.reps.map((r) => Math.round(r.rom * 100)), rir: res.rir != null ? Math.round(res.rir * 10) / 10 : null, q: res.calidad, cam: res.camara, det: res.deteccion ? { p: res.deteccion.pattern, c: res.deteccion.conf } : null, stick: reg && reg[1] > 0 ? reg[0] : null };
+    e.cam = { vl: Math.round(res.metrics.vl * 100) / 100, mcv: res.reps.map((r) => Math.round(r.mcv * 100) / 100), rom: res.reps.map((r) => Math.round(r.rom * 100)), rir: res.rir != null ? Math.round(res.rir * 10) / 10 : null, q: res.calidad, cam: res.camara, det: res.deteccion ? { p: res.deteccion.pattern, c: res.deteccion.conf } : null, stick: reg && reg[1] > 0 ? reg[0] : null, tec: ((res.tecnica && res.tecnica.list) || []).map((f) => ({ k: f.k, n: f.n })), prec: res.medida ? res.medida.precision : null };
     e.camFull = res; e.inp.reps = res.reps.length; if (res.rir != null) e.inp.rir = A.clamp(Math.round(res.rir), 0, 4);
     await saveDraft(); drawWk();
   } });

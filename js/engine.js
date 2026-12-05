@@ -7,6 +7,7 @@ import { predictPlateau, mainLifts, plateauPlan } from "./science/plateau.js";
 import { accumulate, setCurve, analyze } from "./science/curves.js";
 import { personalize, loadVelocity, velocityReadiness, afterSet } from "./science/vbt.js";
 import { profile } from "./science/profiles.js";
+import { learn } from "./vision/classify.js";
 
 export const cal = () => ({ ...DEFAULT_CAL, ...(S.fatCal || {}) });
 export const events = () => (S._ev ||= buildEvents(S.sesiones, S.extra));
@@ -66,6 +67,10 @@ export async function recordVision(ex, setRes, kgUsed, rirLogged, manualRegion =
   if (setRes && setRes.reps && setRes.reps.length) { S.vbt = { ...S.vbt, [ex]: personalize(vbtOf(ex) || undefined, setRes, kgUsed, rirLogged) }; await db.setKv("vbt", S.vbt); }
   const sc = setRes && setRes.reps && setRes.reps.length ? setCurve(setRes.reps, p.demanda) : null;
   if (sc || manualRegion) { S.curvas = { ...S.curvas, [ex]: accumulate(S.curvas[ex], sc, manualRegion) }; await db.setKv("curvas", S.curvas); }
+}
+// Modelo personal del detector de ejercicios: cada serie con cámara que registras enseña cómo haces ese ejercicio.
+export async function learnVision(F, pattern) {
+  if (!F || !pattern) return; const v = S.vision || {}; S.vision = { ...v, modelo: learn(v.modelo || {}, F, pattern), n: (v.n || 0) + 1 }; await db.setKv("vision", S.vision);
 }
 export const curveOf = (ex) => analyze(ex, (S.curvas || {})[ex], S.extra);
 export const readinessFromVel = (ex, kg, vBest) => velocityReadiness(lvOf(ex), kg, vBest);

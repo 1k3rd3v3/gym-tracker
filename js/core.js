@@ -5,7 +5,7 @@ import { db } from "./db.js";
 import { $, $$, esc, destroyCharts, applyTheme, ICON } from "./ui.js";
 
 export const S = {
-  cfg: { ...DEFAULT_CFG }, rutina: null, extra: [], sesiones: [], cuerpo: [], diario: [], draft: null, meta: {}, fatCal: null, vbt: {}, curvas: {},
+  cfg: { ...DEFAULT_CFG }, rutina: null, extra: [], sesiones: [], cuerpo: [], diario: [], draft: null, meta: {}, fatCal: null, vbt: {}, curvas: {}, vision: {},
   view: "hoy", tab: {}, sub: null, dayIdx: null, ui: {}, installEvt: null,
   _sets: null, _k: {}, _meso: null, _ev: null, _fat: null, _plat: null,
 };
@@ -39,11 +39,14 @@ export async function load() {
   S.cfg = { ...DEFAULT_CFG, ...((await db.getKv("config")) || {}) };
   S.rutina = await db.getKv("rutina");
   S.extra = (await db.getKv("biblioteca")) || [];
-  S.draft = await db.getKv("draft");
+  // El entreno en curso vive en memoria y se guarda en cada cambio: una lectura concurrente (p. ej. al sincronizar)
+  // no debe sustituirlo por una copia anterior. Los flujos que borran datos ponen S.draft = null antes de llamar a load().
+  const dr = await db.getKv("draft"); if (!S.draft || (dr && dr.inicio !== S.draft.inicio)) S.draft = dr;
   S.meta = (await db.getKv("meta")) || {};
   S.fatCal = await db.getKv("fatigaCal");
   S.vbt = (await db.getKv("vbt")) || {};
   S.curvas = (await db.getKv("curvas")) || {};
+  S.vision = (await db.getKv("vision")) || {};
   S.sesiones = (await db.live("sesiones")).sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : (a.fin || 0) - (b.fin || 0)));
   S.cuerpo = (await db.live("cuerpo")).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
   S.diario = (await db.live("diario")).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
@@ -64,7 +67,7 @@ export function route() {
   let [v, sub] = (location.hash.slice(1) || "hoy").split("/");
   if (LEGACY[v]) { v = LEGACY[v]; history.replaceState(null, "", "#" + v + (sub ? "/" + sub : "")); }
   S.view = VIEWS[v] ? v : "hoy"; S.sub = sub || null;
-  $$(".dock .t").forEach((b) => (b.dataset.go === S.view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  $$(".tabbar .t").forEach((b) => (b.dataset.go === S.view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
   render(true);
 }
 export function go(v) { const [a, ...b] = v.split("/"); v = [LEGACY[a] || a, ...b].join("/"); if (location.hash !== "#" + v) location.hash = v; else route(); }

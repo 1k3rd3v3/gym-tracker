@@ -33,7 +33,10 @@ export function setMetrics(reps) {
 // Reps en reserva estimadas: extrapolación robusta de la caída de velocidad hasta la velocidad de fallo.
 export function estimateRIR(reps, { mvt, vlFail } = {}) {
   const m = setMetrics(reps); if (m.n < 2) return { rir: null, conf: 0, metodo: "pocas reps" };
-  const vFail = mvt || m.best * (1 - (vlFail || 0.5));
+  // Si ya la primera repetición va a la «velocidad de fallo» de referencia sin perder velocidad, esa referencia no
+  // vale para ti (tempo lento, variante distinta): se usa tu propia pérdida de velocidad.
+  let vFail = mvt || m.best * (1 - (vlFail || 0.5)); let ref = !!mvt;
+  if (mvt && m.best <= mvt * 1.08 && m.vl < 0.15) { vFail = m.best * (1 - (vlFail || 0.5)); ref = false; }
   const ys = m.mcvs.slice(m.n >= 4 ? 1 : 0); // la 1.ª rep suele ser más lenta (arranque)
   let rir, conf, metodo;
   if (ys.length >= 3) {
@@ -47,7 +50,7 @@ export function estimateRIR(reps, { mvt, vlFail } = {}) {
   }
   rir = clamp(rir, 0, 15);
   const spread = 1 + (1 - conf) * 2;
-  return { rir, lo: Math.max(0, rir - spread), hi: rir + spread, conf: mvt ? conf : conf * 0.8, metodo, vFail };
+  return { rir, lo: Math.max(0, rir - spread), hi: rir + spread, conf: ref ? conf : conf * 0.8, metodo, vFail };
 }
 
 // Consejo en vivo, con matices. Devuelve el nivel (seguir/cerca/parar/aviso), un título corto y el porqué.

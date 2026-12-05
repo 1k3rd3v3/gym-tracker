@@ -1,7 +1,10 @@
 // Detector del ejercicio en curso a partir de la figura (sin imágenes).
-// Resume unos segundos de movimiento en rasgos biomecánicos (postura del tronco, qué articulación se mueve,
-// dónde quedan las muñecas, zancada, simetría) y puntúa cada patrón con reglas suaves. Después elige el
-// ejercicio concreto de tu rutina o biblioteca que encaja con ese patrón y con la inclinación del banco.
+// 1) Resume unos segundos de movimiento en rasgos biomecánicos (postura del tronco, qué articulación se mueve,
+//    dónde quedan las muñecas, zancada, simetría) y puntúa cada patrón con reglas suaves.
+// 2) Lo combina como un clasificador bayesiano: probabilidad previa por tu rutina de hoy (el ejercicio que toca
+//    pesa más) × verosimilitud de las reglas × parecido con TUS propias series confirmadas (vecinos más cercanos):
+//    aprende cómo haces tú cada ejercicio.
+// 3) En vivo, un votante temporal acumula ventanas sucesivas y solo da un resultado cuando es estable.
 import { joints, posture, height, bestSide, mid } from "./geometry.js";
 import { LIB } from "../data.js";
 import { profile } from "../science/profiles.js";
@@ -60,13 +63,53 @@ export function scorePatterns(F) {
   };
 }
 
-// Resultado: patrón, confianza y ejercicio concreto (prioriza los de la rutina de hoy).
-export function detect(frames, { candidates = [], extra = [] } = {}) {
+// Vector numérico normalizado de los rasgos (para comparar con tus series).
+export function featureVector(F) {
+  const c = (x, s) => Math.max(-2, Math.min(2, (x || 0) / s));
+  return [c(F.tronco, 90), c(F.troncoRango, 60), c(F.codo, 120), c(F.hombro, 120), c(F.cadera, 120), c(F.rodilla, 120), c(F.munecaRel, 0.5), c(F.munecaRango, 0.6), c(F.caderaRango, 0.4), c(F.hombroRango, 0.2), F.bocaArriba ? 1 : 0, F.bocaAbajo ? 1 : 0, F.zancada ? 1 : 0, F.sobreCabeza ? 1 : 0, c(F.asimetria, 1)];
+}
+const d2 = (a, b) => a.reduce((s, x, i) => s + (x - (b[i] || 0)) ** 2, 0);
+// Verosimilitud por vecinos: media de los 3 más parecidos con núcleo gaussiano.
+function knn(model, v) {
+  const out = {}; for (const [p, list] of Object.entries(model || {})) { if (!list || !list.length) continue; const ds = list.map((u) => d2(u, v)).sort((a, b) => a - b).slice(0, 3); out[p] = ds.reduce((s, d) => s + Math.exp(-d / (2 * 0.35 * 0.35)), 0) / ds.length; }
+  return out;
+}
+// Añade una serie confirmada al modelo personal (máx. 24 por patrón, las más recientes).
+export function learn(model = {}, F, pattern) { if (!F || !pattern) return model; const v = featureVector(F).map((x) => Math.round(x * 1000) / 1000); const list = [...(model[pattern] || []), v].slice(-24); return { ...model, [pattern]: list }; }
+
+// Resultado: patrón, confianza, ejercicio concreto y probabilidades. `expected` es el ejercicio que toca.
+export function detect(frames, { candidates = [], extra = [], personal = null, expected = null } = {}) {
   const F = features(frames); if (!F) return null;
-  const sc = Object.entries(scorePatterns(F)).sort((a, b) => b[1] - a[1]);
-  const [top, s1] = sc[0]; const s2 = sc[1] ? sc[1][1] : 0;
-  const conf = Math.max(0, Math.min(1, s1 * (1 - 0.6 * (s2 / Math.max(1e-6, s1)))));
-  const pool = (candidates.length ? candidates : []).concat(LIB.map((e) => e[0]).concat(extra.map((e) => e[0])));
-  const ex = pool.find((n) => profile(n, extra).pattern === top) || null;
-  return { pattern: top, conf, ex, ranking: sc.slice(0, 3).map(([p, s]) => ({ p, s })), F };
+  const rule = scorePatterns(F); const v = featureVector(F); const nn = personal ? knn(personal, v) : {}; const hasNN = Object.keys(nn).length > 0;
+  const candP = new Set(candidates.map((n) => profile(n, extra).pattern)); const expP = expected ? profile(expected, extra).pattern : null;
+  const post = {}; let tot = 0;
+  for (const [p, s] of Object.entries(rule)) {
+    const prior = p === expP ? 3 : candP.has(p) ? 1.8 : 1;
+    const lik = Math.pow(Math.max(1e-4, s), 1.6) * (hasNN ? 0.3 + (nn[p] || 0) : 1);
+    post[p] = prior * lik; tot += post[p];
+  }
+  const sc = Object.entries(post).map(([p, x]) => [p, x / (tot || 1)]).sort((a, b) => b[1] - a[1]);
+  const [top, p1] = sc[0]; const p2 = sc[1] ? sc[1][1] : 0;
+  // Confianza: probabilidad del ganador, penalizada si las reglas apenas lo apoyan o si el segundo está cerca.
+  const conf = Math.max(0, Math.min(1, p1 * Math.min(1, rule[top] / 0.5) * (1 - 0.5 * (p2 / Math.max(1e-6, p1)))));
+  const ex = exFor(top, { candidates, extra, expected });
+  return { pattern: top, conf, ex, ranking: sc.slice(0, 3).map(([p, s]) => ({ p, s: Math.round(s * 1000) / 1000 })), F, personal: hasNN };
+}
+
+// Ejercicio concreto para un patrón: primero el que toca, luego tu rutina de hoy y después la biblioteca.
+export function exFor(pattern, { candidates = [], extra = [], expected = null } = {}) {
+  const pool = [...(expected ? [expected] : []), ...candidates, ...LIB.map((e) => e[0]), ...extra.map((e) => e[0])];
+  return pool.find((n) => profile(n, extra).pattern === pattern) || null;
+}
+// Votante temporal: suaviza las probabilidades de ventanas sucesivas y da un resultado estable.
+export class Voter {
+  constructor(alpha = 0.45) { this.alpha = alpha; this.p = {}; this.last = null; this.streak = 0; this.res = null; }
+  push(d) {
+    if (!d) return this.res; const cur = Object.fromEntries(d.ranking.map((r) => [r.p, r.s]));
+    for (const k of new Set([...Object.keys(this.p), ...Object.keys(cur)])) this.p[k] = (1 - this.alpha) * (this.p[k] || 0) + this.alpha * (cur[k] || 0);
+    const [top, s] = Object.entries(this.p).sort((a, b) => b[1] - a[1])[0];
+    this.streak = top === this.last ? this.streak + 1 : 1; this.last = top;
+    if (this.streak >= 2 && s >= 0.45) this.res = { ...d, pattern: top, conf: Math.min(1, Math.max(d.pattern === top ? d.conf : 0, s)), ex: d.pattern === top ? d.ex : null, estable: true };
+    return this.res;
+  }
 }

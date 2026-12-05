@@ -13,7 +13,7 @@ view("entreno", () => {
   const body = t === "objetivo" ? objetivo() : t === "meso" ? mesoTab() : rutinaTab();
   const tp = S.cfg.inicio ? todayPlan(S.dayIdx) : null;
   const cta = tp ? `<section class="section"><div class="grid2"><button class="btn" data-act="train"><span class="sq">${ICON.play}</span>${S.draft ? "Continuar" : "Empezar"}</button><button class="btn sec" data-act="camtest">${ICON.cam} Probar cámara</button></div></section>` : "";
-  return { html: `${appbar("Entreno", t === "rutina" ? "Edita días, ejercicios y progresión" : t === "meso" ? "Volumen que se ajusta solo" : "Camino a los " + S.cfg.objetivoBarra + " kg en press banca", { actions: syncDot() })}${cta}
+  return { html: `${appbar("Plan", t === "rutina" ? "Edita días, ejercicios y progresión" : t === "meso" ? "Volumen que se ajusta solo" : "Camino a los " + S.cfg.objetivoBarra + " kg en press banca", { actions: syncDot() })}${cta}
     <div class="tabs" role="tablist" aria-label="Secciones de entreno">${TABS.map(([k, v]) => `<button role="tab" data-act="ptab" data-t="${k}" aria-selected="${k === t}">${v}</button>`).join("")}</div>${body.html}`, after: body.after };
 });
 on("ptab", (el) => { S.tab.plan = el.dataset.t; S.sub = null; history.replaceState(null, "", "#entreno/" + el.dataset.t); render(); });

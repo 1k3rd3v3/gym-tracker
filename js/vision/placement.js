@@ -33,7 +33,10 @@ export function checkFraming(lms, pattern, aspect = 9 / 16) {
   if (!lms) return { ok: false, texto: "No te veo: colócate dentro del encuadre." };
   const need = needed(pattern); const vis = need.map((i) => lms[i] && (lms[i].visibility ?? 1) > 0.55 && lms[i].x > 0.02 && lms[i].x < 0.98 && lms[i].y > 0.02 && lms[i].y < 0.98);
   const frac = vis.filter(Boolean).length / need.length;
-  const pts = need.map((i) => lms[i]).filter(Boolean); const ys = pts.map((p) => p.y), xs = pts.map((p) => p.x);
+  // Tamaño y centro con TODO el cuerpo visible (no solo los puntos necesarios): en un curl de pie los brazos y el
+  // tronco ocupan poco aunque estés a la distancia correcta.
+  const body = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].map((i) => lms[i]).filter((p) => p && (p.visibility ?? 1) > 0.5);
+  const pts = body.length >= 4 ? body : need.map((i) => lms[i]).filter(Boolean); const ys = pts.map((p) => p.y), xs = pts.map((p) => p.x);
   const h = Math.max(...ys) - Math.min(...ys), w = Math.max(...xs) - Math.min(...xs); const size = Math.max(h, w);
   const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
   if (frac < 0.85) return { ok: false, frac, texto: "Aléjate o recoloca el móvil: no se ven todos los puntos clave." };
@@ -56,4 +59,10 @@ export function estimateDistance(lms, world, vFovDeg = 65) {
   let best = null; for (const [a, b] of segs) { if ((lms[a].visibility ?? 1) < 0.6 || (lms[b].visibility ?? 1) < 0.6) continue; const img = Math.hypot(lms[a].x - lms[b].x, lms[a].y - lms[b].y); const real = Math.hypot(world[a].x - world[b].x, world[a].y - world[b].y, world[a].z - world[b].z); if (img > 0.05 && (!best || img > best.img)) best = { img, real }; }
   if (!best) return null; const f = 0.5 / Math.tan(((vFovDeg / 2) * Math.PI) / 180);
   return (best.real * f) / best.img;
+}
+
+// Luz: brillo medio de una miniatura de 32×18 del fotograma (solo un número; la imagen no se guarda ni se muestra).
+export function checkLight(luma) {
+  if (luma == null) return { ok: true, texto: "Luz", luma: null };
+  return luma < 40 ? { ok: false, luma, texto: "Poca luz: enciende más luz o acércate a una ventana" } : luma > 235 ? { ok: false, luma, texto: "Contraluz o demasiada luz: no pongas la cámara frente a una ventana" } : { ok: true, luma, texto: "Luz suficiente" };
 }

@@ -85,6 +85,9 @@ export function syncNow() {
         shas[name] = sha;
       }
       for (const name of dirty) {
+        // Se desmarca antes de leer: si algo cambia mientras se sube, vuelve a quedar pendiente para la próxima vez.
+        { const d = new Set(dirtyList()); d.delete(name); setDirty([...d]); }
+        try {
         for (let attempt = 0; attempt < 3; attempt++) {
           const { recs } = await localShard(name);
           const body = JSON.stringify({ app: "gym-tracker", schema: 1, shard: name, records: recs });
@@ -93,11 +96,12 @@ export function syncNow() {
             shas[name] = res.content.sha; pushed++; break;
           } catch (e) {
             if (!(e.status === 409 || e.status === 422) || attempt === 2) throw e;
+            // Otro dispositivo subió antes: se baja su versión (API de blobs, válida también para archivos > 1 MB), se fusiona y se reintenta.
             const cur = await gh(c, `/repos/${c.owner}/${c.repo}/contents/${dir}/${name}`, { allow404: true });
-            if (cur) { const data = JSON.parse(b64dec(cur.content || "") || "{}"); pulled += (await merge(name, data.records || [])).pulled; shas[name] = cur.sha; } else delete shas[name];
+            if (cur) { const blob = await gh(c, `/repos/${c.owner}/${c.repo}/git/blobs/${cur.sha}`); const data = JSON.parse(b64dec(blob.content || "") || "{}"); pulled += (await merge(name, data.records || [])).pulled; shas[name] = cur.sha; } else delete shas[name];
           }
         }
-        const d = new Set(dirtyList()); d.delete(name); setDirty([...d]);
+        } catch (e) { setDirty([...dirtyList(), name]); throw e; }
       }
       const nc = { ...getCfg(), shas, ultima: Date.now(), error: null }; setCfg(nc);
       emit({ fase: "ok", t: Date.now(), pulled, pushed });

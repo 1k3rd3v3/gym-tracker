@@ -15,7 +15,7 @@ export function applyTheme(mode) {
   if (mode === "light" || mode === "dark") root.dataset.theme = mode; else delete root.dataset.theme;
   try { localStorage.setItem("gym100-theme", mode || "auto"); } catch (e) { /* sin almacenamiento */ }
   const dark = mode === "dark" || (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-  const m = document.getElementById("themeColor"); if (m) m.content = dark ? "#000000" : "#F2F2F3";
+  const m = document.getElementById("themeColor"); if (m) m.content = dark ? "#060607" : "#ECECEE";
   return dark;
 }
 export const isDark = () => cssVar("color-scheme") === "dark";
