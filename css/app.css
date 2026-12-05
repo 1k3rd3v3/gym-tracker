@@ -571,3 +571,10 @@ button.setrow { width: 100%; text-align: left; color: inherit; font: inherit; cu
 @keyframes pop { from { opacity: 0; transform: translate(-50%, -48%) scale(0.98); } to { opacity: 1; transform: translate(-50%, -50%); } }
 @media (prefers-reduced-motion: reduce) { .bgfx::before, .bgfx::after, .bgfx i { animation: none !important; } }
 :root[data-motion="off"] .bgfx::before, :root[data-motion="off"] .bgfx::after, :root[data-motion="off"] .bgfx i { animation: none !important; }
+/* Ordenador estrecho (barra lateral + 1024–1279 px): el panel en dos columnas para que nada quede apretado */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .dash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash > .c4, .dash > .c6, .dash > .c8 { grid-column: span 1; }
+  .dash > .c7, .dash > .c5, .dash > .c12, .dash > .sec-h { grid-column: 1 / -1; }
+}
+.stat .v { overflow-wrap: anywhere; }

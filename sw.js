@@ -1,6 +1,6 @@
 // Service worker: guarda la app para que abra al instante y sin conexión (los datos viven en IndexedDB).
 // El modelo de pose y su WebAssembly (~29 MB) van en una caché aparte que no se borra al actualizar la app.
-const VERSION = "gymtracker-v7";
+const VERSION = "gymtracker-v8";
 const VISION = "gymtracker-vision-1";
 const FILES = ["./", "index.html", "manifest.webmanifest", "css/app.css", "fonts/jakarta.css", "fonts/jakarta-latin.woff2", "fonts/jakarta-latin-ext.woff2",
   "vendor/chart.umd.min.js", "vendor/qrcode.js",
