@@ -9,6 +9,9 @@
 // 4. Kalman de aceleración constante en vivo + suavizado RTS por repetición (ver reps.js).
 // 5. Técnica por repetición, consejo de velocidad con matices y detector de ejercicio bayesiano que aprende de ti.
 // 6. Se adapta al móvil: comprueba la luz, pasa al modelo rápido si no llega a ~14 fps y mide la calidad real.
+// 7. Tiempo real: la figura se dibuja a la frecuencia de la pantalla (60 Hz) con predicción a partir de los dos
+//    últimos fotogramas analizados (compensa la latencia del modelo), coloreada por fase (excéntrica, estiramiento,
+//    concéntrica, arriba), con avisos de tempo y profundidad, y fuerza y potencia por repetición (Newton + Winter).
 import { upFromAccel, upFromOrientation, upInImageFrom, levelFrom, bestSide, joints, statureFrom, posture, height, BONES } from "./geometry.js";
 import { RepCounter } from "./reps.js";
 import { detect, Voter, exFor } from "./classify.js";
@@ -19,6 +22,8 @@ import { analyzeRep, summarizeTechnique, TIP } from "./technique.js";
 import { profile } from "../science/profiles.js";
 import { liveAdvice, setMetrics, estimateRIR } from "../science/vbt.js";
 import { LIB } from "../data.js";
+import { PhaseTracker, COLOR } from "./phases.js";
+import { systemMass, rpeFromRir } from "../science/kinetics.js";
 
 let lmP = null, lmQ = null;
 export function loadPose(q = "full") {
@@ -63,12 +68,16 @@ class Gravity {
 
 // Articulación principal de cada ejercicio (lado izquierdo; el derecho es +1).
 const ROMJ = { codo: [11, 13, 15], hombro: [23, 11, 13], cadera: [11, 23, 25], rodilla: [23, 25, 27], tobillo: [25, 27, 31] };
+const avg = (a) => { const v = a.filter((x) => x != null && isFinite(x)); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+// Huesos del motor principal (se colorean por fase).
+const CHAIN = { muneca: [[11, 13], [13, 15], [12, 14], [14, 16]], cadera: [[23, 25], [25, 27], [24, 26], [26, 28], [11, 23], [12, 24], [23, 24]], hombro: [[11, 23], [12, 24], [11, 12]], tobillo: [[23, 25], [25, 27], [24, 26], [26, 28]] };
 const rr = (g, x, y, w, h, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); };
 
 export class VisionSession {
-  constructor({ ex, extra = [], rirTarget = 1, candidates = [], personal = {}, modelo = null, altura = 1.75, calidad = "full", on = {} }) {
+  constructor({ ex, extra = [], rirTarget = 1, candidates = [], personal = {}, modelo = null, altura = 1.75, calidad = "full", kg = 0, bw = 75, on = {} }) {
     this.p = profile(ex || "", extra); this.ex = ex; this.extra = extra; this.rirTarget = rirTarget; this.candidates = candidates; this.personal = personal; this.modelo = modelo; this.altura = altura; this.calidad = calidad; this.on = on;
-    const row = LIB.find((e) => e[0] === ex) || extra.find((e) => e[0] === ex) || []; this.uni = row[5] === 1;
+    const row = LIB.find((e) => e[0] === ex) || extra.find((e) => e[0] === ex) || []; this.uni = row[5] === 1; this.nDb = row[5] === 1 ? 1 : 2; this.kg = kg || 0; this.bw = bw || 75;
+    this.phases = new PhaseTracker(); this.phaseState = null;
     this.rec = recommend(this.p.pattern); this.grav = new Gravity(); this.stage = "inicio"; this.reps = []; this.frames = []; this.okSince = null; this.scaleS = []; this.scale = 1; this.lastTs = 0; this.fps = 0; this.vis = []; this.trailPx = []; this.detected = null; this.advice = null;
     this.measure = new Measure(this.p, { altura }); this.smI = new LandmarkSmoother({ minCutoff: 1.0, beta: 0.5 }); this.smW = new LandmarkSmoother({ minCutoff: 1.0, beta: 0.4 }); this.voter = new Voter();
     this.light = null; this.nFrames = 0; this.lowFpsSince = null; this.distS = [];
@@ -83,7 +92,16 @@ export class VisionSession {
     const tr = this.stream.getVideoTracks()[0]; const st = tr.getSettings ? tr.getSettings() : {}; this.front = st.facingMode === "user"; this.camFps = st.frameRate || null;
     video.srcObject = this.stream; video.muted = true; video.playsInline = true; await video.play();
     this.lm = await loadPose(this.calidad);
-    this.setStage("colocar"); this.t0 = performance.now(); this.loop(null);
+    this.setStage("colocar"); this.t0 = performance.now(); this.renderLoop(); this.loop(null);
+  }
+  // Dibujo a la frecuencia de la pantalla, con la figura adelantada según su velocidad (máx. 50 ms).
+  renderLoop() {
+    const step = () => {
+      if (this.stopped) return; const d = this.ds;
+      if (d) { let lms = d.lms; if (lms && d.prev && d.t > d.tPrev) { const h = Math.max(0, Math.min(0.05, (performance.now() - d.t) / 1000)); const k = Math.min(1.5, h / ((d.t - d.tPrev) / 1000)); if (k > 0) lms = lms.map((q, i) => { const o = d.prev[i]; return o ? { ...q, x: q.x + (q.x - o.x) * k, y: q.y + (q.y - o.y) * k } : q; }); } this.draw(lms, d.aspect); }
+      this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
   }
   loop(md) {
     if (this.stopped) return;
@@ -105,12 +123,12 @@ export class VisionSession {
     // Tiempo de captura del fotograma (mejor que el de proceso: la velocidad depende de él).
     let ts = (md && (md.captureTime || md.expectedDisplayTime)) || performance.now(); if (!(ts > this.lastTs)) ts = this.lastTs + 1; this.lastTs = ts;
     (this.tsw ||= []).push(ts); while (this.tsw.length > 2 && ts - this.tsw[0] > 2000) this.tsw.shift(); this.fps = this.tsw.length > 2 ? ((this.tsw.length - 1) * 1000) / (ts - this.tsw[0]) : 0;
-    const res = this.lm.detectForVideo(v, ts); const t = ts / 1000;
+    const t1 = performance.now(); const res = this.lm.detectForVideo(v, ts); const t = ts / 1000; this.infMs = this.infMs ? 0.9 * this.infMs + 0.1 * (performance.now() - t1) : performance.now() - t1;
     const raw = res.landmarks && res.landmarks[0], wRaw = res.worldLandmarks && res.worldLandmarks[0];
     const aspect = v.videoWidth / Math.max(1, v.videoHeight); const up = this.grav.image(); const lev = levelFrom(up);
     const lms = raw ? this.smI.apply(raw, t) : null;
     if (this.nFrames++ % 30 === 0) this.light = this.sampleLight(v);
-    this.draw(lms, aspect);
+    this.ds = { lms, aspect, t: ts, prev: this.ds && this.ds.lms, tPrev: this.ds ? this.ds.t : 0 };
     const levelSt = this.grav.has ? checkLevel(lev, this.rec) : { ok: true, texto: "Sin sensores: comprueba que el móvil esté recto", tilt: 0, roll: 0, sinSensor: true };
     if (!raw || !wRaw) { this.status = { level: levelSt, framing: checkFraming(null, this.p.pattern, aspect), luz: checkLight(this.light), lost: true }; this.on.status && this.on.status(this.status, this); return; }
     const side = this.side || bestSide(wRaw);
@@ -139,7 +157,10 @@ export class VisionSession {
     const rep = this.counter.push(t, m.h, ang, vis, aux);
     if (this.stage === "listo" && this.counter.idleFor(t) < 0.3 && ts - this.readyAt > 800) this.setStage("serie");
     if (rep) this.onRep(rep);
-    if (this.on.tick && ts - (this.lastTick || 0) > 120) { this.lastTick = ts; this.on.tick(this.counter.phase(), this); }
+    // Fase en tiempo real y avisos de regulación (tempo y profundidad).
+    const ph = this.counter.phase(); this.phaseState = ph.y != null ? this.phases.update(t, ph.y, ph.v) : null;
+    for (const e of this.phases.take()) this.on.cue && this.on.cue(e, this);
+    if (this.on.tick && ts - (this.lastTick || 0) > 90) { this.lastTick = ts; this.on.tick({ ...ph, ...(this.phaseState || {}), v: ph.v }, this); }
     // Detección continua (cada ~1,5 s con movimiento): el votante solo responde cuando es estable.
     if (this.stage === "serie" && this.frames.length > 60 && ts - (this.lastDet || 0) > 1500) { this.lastDet = ts; this.vote(this.frames.slice(-150)); }
     if (this.stage === "serie" && this.reps.length && this.counter.idleFor(t) > 5) this.finish();
@@ -155,6 +176,8 @@ export class VisionSession {
     rep.faltas = analyzeRep(rep, { pattern: this.pattern(), uni: this.uni, romRef, vista: this.camara && this.camara.vista });
     delete rep.aux; delete rep.auxEcc;
     this.reps.push(rep); if (this.stage === "listo") this.setStage("serie");
+    const pvs = this.reps.map((r) => r.pv).sort((a, b) => a - b);
+    this.phases.setRef({ top: Math.max(...this.counter.trail(6).map((s) => s.y)), rom: Math.max(...this.reps.slice(0, 3).map((r) => r.rom)), pv: pvs[Math.floor(pvs.length / 2)] });
     let a = liveAdvice(this.reps, { ex: this.ex, extra: this.extra, rirTarget: this.rirTarget, quality: this.quality(), personal: this.personal });
     const f = rep.faltas.find((x) => x.sev >= 2);
     if (f && (!a || a.nivel === "seguir")) a = { ...(a || {}), nivel: "tecnica", titulo: f.txt, detalle: TIP[f.k], voz: f.txt };
@@ -167,6 +190,7 @@ export class VisionSession {
     const h = med(this.scaleS); this.scale = h ? Math.max(0.85, Math.min(1.2, this.altura / h)) : 1;
     const dist = med(this.distS) || st.dist || null;
     const cal = this.measure.finish({ scale: this.scale, distancia: dist }); this.counter.setNoise(cal.sigma * cal.sigma);
+    this.masa = systemMass(this.p.pattern, { kg: this.kg, n: this.nDb, bw: this.bw }); this.counter.setMass(this.masa.masa);
     this.camara = { inclinacion: Math.round(lev.inclinacion), giro: Math.round(lev.giro), orientacion: this.video.videoWidth > this.video.videoHeight ? "horizontal" : "vertical", vista: st.vista, distancia: dist ? Math.round(dist * 10) / 10 : null, escala: Math.round(this.scale * 100) / 100, sensores: this.grav.has, delantera: !!this.front, modelo: this.calidad, fpsCamara: this.camFps ? Math.round(this.camFps) : null };
     this.readyAt = performance.now(); this.setStage("listo");
   }
@@ -189,13 +213,14 @@ export class VisionSession {
     const m = setMetrics(this.reps); const est = estimateRIR(this.reps, { mvt: this.personal.mvt || this.p.mvt, vlFail: this.personal.vlFail });
     const sysRel = this.measure.k ? 0.03 : 0.08; const errs = this.reps.filter((r) => r.mcv > 0 && isFinite(r.err)).map((r) => Math.sqrt((r.err / r.mcv) ** 2 + sysRel ** 2)).sort((a, b) => a - b);
     return {
-      reps: this.reps, metrics: m, rir: est.rir, rirConf: est.conf, camara: this.camara || null,
+      reps: this.reps, metrics: m, rir: est.rir, rirConf: est.conf, rpe: rpeFromRir(est.rir), camara: this.camara || null, masa: this.masa || null,
+      cinetica: this.reps.some((r) => r.pMean) ? { pMedia: avg(this.reps.map((r) => r.pMean)), pPico: Math.max(...this.reps.map((r) => r.pPeak || 0)), fPico: Math.max(...this.reps.map((r) => r.fPeak || 0)), mpv: avg(this.reps.map((r) => r.mpv)), ecc: avg(this.reps.map((r) => r.eccDur)), con: avg(this.reps.map((r) => r.conDur)) } : null,
       deteccion: this.detected ? { pattern: this.detected.pattern, conf: Math.round(this.detected.conf * 100) / 100, ex: this.detected.ex, F: this.detected.F, personal: !!this.detected.personal } : null,
       tecnica: summarizeTechnique(this.reps), medida: { ...this.measure.info(), precision: errs.length ? Math.round(errs[Math.floor(errs.length / 2)] * 1000) / 1000 : null, precisionTipo: "relativa", luz: this.light != null ? Math.round(this.light) : null },
       calidad: Math.round(this.quality() * 100) / 100, fps: Math.round(this.fps),
     };
   }
-  stop() { this.stopped = true; this.grav.stop(); if (this.stream) this.stream.getTracks().forEach((t) => t.stop()); if (this.video) this.video.srcObject = null; }
+  stop() { this.stopped = true; if (this.raf) cancelAnimationFrame(this.raf); this.grav.stop(); if (this.stream) this.stream.getTracks().forEach((t) => t.stop()); if (this.video) this.video.srcObject = null; }
 
   // Figura de líneas (sin imagen), encajada en el lienzo conservando la proporción, con el ángulo de la
   // articulación principal, el punto seguido con su estela y un indicador de recorrido.
@@ -212,10 +237,13 @@ export class VisionSession {
     const feet = [29, 30, 31, 32].filter((i) => vis(i) > 0.4);
     if (feet.length) { const fy = Math.max(...feet.map((i) => P(lms[i])[1])) + 6 * dpr; const gr = g.createLinearGradient(ox, 0, ox + fw, 0); gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(0.5, "rgba(255,255,255,0.22)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.strokeStyle = gr; g.lineWidth = 1.5 * dpr; g.beginPath(); g.moveTo(ox, fy); g.lineTo(ox + fw, fy); g.stroke(); }
     g.lineCap = "round"; g.lineJoin = "round";
+    const live = this.stage === "listo" || this.stage === "serie"; const pc = live && this.phaseState ? this.phaseState.color : null;
+    const chain = new Set((CHAIN[this.p.track] || []).map(([a, b]) => a + "-" + b));
     for (const pass of [0, 1]) for (const [a, b] of BONES) {
       if (vis(a) < 0.35 || vis(b) < 0.35) continue; const [x1, y1] = P(lms[a]), [x2, y2] = P(lms[b]); const al = Math.min(1, (vis(a) + vis(b)) / 2 + 0.15);
-      g.strokeStyle = pass ? `rgba(244,244,245,${al})` : `rgba(244,244,245,${0.12 * al})`; g.lineWidth = (pass ? 4.5 : 13) * dpr; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+      const col = pc && chain.has(a + "-" + b) ? pc : "#F4F4F5"; g.globalAlpha = pass ? al : 0.16 * al; g.strokeStyle = col; g.lineWidth = (pass ? (col === "#F4F4F5" ? 4.5 : 6) : 15) * dpr; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
     }
+    g.globalAlpha = 1;
     for (const i of [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { if (vis(i) < 0.35) continue; const [x, y] = P(lms[i]); g.fillStyle = "#0B0B0C"; g.beginPath(); g.arc(x, y, 5.5 * dpr, 0, 7); g.fill(); g.strokeStyle = "#F4F4F5"; g.lineWidth = 2.2 * dpr; g.stroke(); }
     if (vis(0) > 0.35) { const [x, y] = P(lms[0]); const [ax, ay] = P(lms[11]), [bx, by] = P(lms[12]); const sw = Math.hypot(ax - bx, ay - by); g.strokeStyle = "#F4F4F5"; g.lineWidth = 3.5 * dpr; g.beginPath(); g.arc(x, y, Math.max(10 * dpr, Math.min(28 * dpr, sw * 0.38 || 14 * dpr)), 0, 7); g.stroke(); }
     const sI = (this.side || "I") === "I" ? 0 : 1;
@@ -235,17 +263,8 @@ export class VisionSession {
     // Punto seguido y su estela
     const idx = { muneca: 15 + sI, tobillo: 27 + sI }[this.p.track];
     const tp = idx != null ? lms[idx] : this.p.track === "cadera" ? { x: (lms[23].x + lms[24].x) / 2, y: (lms[23].y + lms[24].y) / 2 } : { x: (lms[11].x + lms[12].x) / 2, y: (lms[11].y + lms[12].y) / 2 };
-    const [tx, ty] = P(tp); this.trailPx.push([tx, ty]); if (this.trailPx.length > 75) this.trailPx.shift();
-    for (let i = 1; i < this.trailPx.length; i++) { const [x1, y1] = this.trailPx[i - 1], [x2, y2] = this.trailPx[i]; g.strokeStyle = `rgba(255,69,58,${(0.6 * i) / this.trailPx.length})`; g.lineWidth = 3 * dpr; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
-    g.fillStyle = "rgba(255,69,58,0.25)"; g.beginPath(); g.arc(tx, ty, 16 * dpr, 0, 7); g.fill(); g.fillStyle = "#FF453A"; g.beginPath(); g.arc(tx, ty, 8 * dpr, 0, 7); g.fill();
-    // Indicador de recorrido (derecha): dónde estás entre el fondo y el techo de tus mejores repeticiones.
-    const romRef = this.reps.length ? Math.max(...this.reps.slice(0, 3).map((r) => r.rom)) : 0; const ph = this.counter.phase();
-    if (romRef > 0 && ph.y != null && this.stage !== "colocar") {
-      const top = Math.max(...this.counter.trail(8).map((s) => s.y)); const u = Math.max(0, Math.min(1, (ph.y - (top - romRef)) / romRef));
-      const bx = W - 20 * dpr, by0 = H * 0.22, bh = H * 0.46;
-      g.fillStyle = "rgba(255,255,255,0.12)"; rr(g, bx - 4 * dpr, by0, 8 * dpr, bh, 4 * dpr); g.fill();
-      g.fillStyle = "rgba(255,255,255,0.55)"; rr(g, bx - 4 * dpr, by0 + bh * (1 - u), 8 * dpr, bh * u, 4 * dpr); g.fill();
-      g.fillStyle = "#F4F4F5"; g.beginPath(); g.arc(bx, by0 + bh * (1 - u), 7 * dpr, 0, 7); g.fill();
-    }
+    const tc = pc || "#FF453A"; const [tx, ty] = P(tp); this.trailPx.push([tx, ty, tc]); if (this.trailPx.length > 90) this.trailPx.shift();
+    for (let i = 1; i < this.trailPx.length; i++) { const [x1, y1] = this.trailPx[i - 1], [x2, y2, c2] = this.trailPx[i]; g.globalAlpha = (0.75 * i) / this.trailPx.length; g.strokeStyle = c2; g.lineWidth = 3.5 * dpr; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+    g.globalAlpha = 0.28; g.fillStyle = tc; g.beginPath(); g.arc(tx, ty, 17 * dpr, 0, 7); g.fill(); g.globalAlpha = 1; g.fillStyle = tc; g.beginPath(); g.arc(tx, ty, 8 * dpr, 0, 7); g.fill();
   }
 }

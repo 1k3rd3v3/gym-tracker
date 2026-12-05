@@ -17,6 +17,9 @@ App web instalable (PWA) de **hipertrofia** para atletas avanzados que entrenan 
 - **Predictor de mesetas:** analiza 6 semanas de fuerza, volumen e intensidad con una tendencia con curvatura, un modelo fitness–fatiga ajustado a ti y varias señales. Predice cuándo te estancarás y programa la descarga.
 - **Cámara (visión artificial):** MediaPipe Pose convierte tu cuerpo en una figura de líneas; nunca se muestra ni guarda la imagen. Con esa figura:
   - mide el recorrido y la velocidad de cada repetición fusionando la imagen y el 3D, con filtro de Kalman y suavizado RTS, escala por tus segmentos y huesos rígidos,
+  - en tiempo real: detecta la fase (bajando, estiramiento, subiendo, arriba) y colorea la figura, marca el tempo de la bajada y la profundidad, y avisa si bajas demasiado rápido o te quedas corto,
+  - calcula fuerza y potencia de cada repetición (F = m·(g + a) con la masa de la carga y de tus segmentos según Winter) y el RPE automático (10 − RIR estimado por la velocidad),
+  - guarda los datos de cada repetición (velocidades, recorrido, tempos, fuerza, potencia, fallos) y los exporta en CSV,
   - analiza la técnica de cada repetición (balanceo, impulso de piernas, asimetría, recorrido parcial, bajada rápida, rebote, rodillas hacia dentro),
   - detecta el ejercicio y aprende cómo haces tú cada uno,
   - guía la colocación del móvil con una regla de nivel y comprobaciones de encuadre, vista y luz, y registra su ángulo y posición,
@@ -43,7 +46,7 @@ tests/        pruebas del motor, de la visión y de la sincronización
 ## Desarrollo
 ```bash
 python3 -m http.server 8000      # abre http://localhost:8000 (el service worker solo con ?sw)
-npm test                         # motor científico y visión
+npm test                         # motor científico, visión y coherencia biomecánica/física (38 pruebas)
 GT_TOKEN=$(gh auth token) node tests/sync.e2e.mjs   # sincronización real en una carpeta temporal
 ```
 En el navegador, `await import("/tests/harness-camara.js").then((m) => m.run("squat"))` recorre la cámara completa con una figura sintética.

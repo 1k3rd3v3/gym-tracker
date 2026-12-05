@@ -10,6 +10,7 @@ import { openCamera } from "./camara.js";
 import { adjustRows, recordVision, vbtOf, readinessFromVel, vbtAfter } from "./engine.js";
 import { setCurve, REGION_LABEL, REGION_DONDE } from "./science/curves.js";
 import { profile } from "./science/profiles.js";
+import { rpeFromRir } from "./science/kinetics.js";
 
 const TEC_LABEL = { balanceo: "balanceo", piernas: "impulso de piernas", asimetria: "asimetría", parcial: "recorrido parcial", excentrica: "bajada rápida", rebote: "rebote", valgo: "rodillas hacia dentro" };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, Math.round(s % 60))).padStart(2, "0")}`;
@@ -62,7 +63,7 @@ function drawWk(top) {
   const tot = d.ex.reduce((a, e) => a + (e.skip ? 0 : e.series), 0), done = d.ex.reduce((a, e) => a + Math.min(e.done.length, e.series), 0);
   const mins = Math.round((Date.now() - d.inicio) / 60000);
   const sc = wkEl().scrollTop;
-  wkEl().innerHTML = `<div class="bgfx"></div><div class="in-wk">
+  wkEl().innerHTML = `<div class="bgfx" aria-hidden="true"><i></i><i></i><b class="grain"></b></div><div class="in-wk">
     <div class="wk-top"><button class="icon-btn" data-w="min" aria-label="Minimizar entreno">${ICON.down}</button>
       <div class="ttl"><b>${esc(d.dia)}</b><span class="num">${mins} min · ${done}/${tot} series${d.mult !== 1 ? ` · carga ${d.mult > 1 ? "+" : "−"}${Math.round(Math.abs(d.mult - 1) * 100)} %` : ""}${d.deload ? " · descarga" : ""}</span></div>
       <button class="btn sm" data-w="finish">Terminar</button></div>
@@ -82,7 +83,7 @@ function exBlock(d, i) {
   if (!e.inp) e.inp = { kg: e.next || (e.last ? e.last.kg : A.roundDb(10, S.cfg)), reps: e.tgt, rir: e.rir };
   const rows = [];
   warm.forEach((w, j) => { const ok = e.warm.includes(j); rows.push(`<div class="setrow warm ${ok ? "done" : ""}"><span class="n">C${j + 1}</span><span class="v">${kgn(w.kg)}<small>kg</small></span><span class="v">${w.reps}<small>reps</small></span><span class="xs muted">${w.pct} %</span><button class="ok" data-w="warm" data-j="${j}" aria-label="Calentamiento ${j + 1} ${ok ? "hecho" : "pendiente"}">${ok ? ICON.check : ""}</button></div>`); });
-  e.done.forEach((s, j) => rows.push(`<button class="setrow done" data-w="editset" data-j="${j}" aria-label="Editar serie ${j + 1}"><span class="n">${j + 1}</span><span class="v">${kgn(s.kg)}<small>kg</small></span><span class="v">${s.reps}<small>reps</small></span><span class="xs b">RIR ${s.rir}${s.rir >= 4 ? "+" : ""}${s.v ? `<span class="vb" style="display:block">−${Math.round(s.v.vl * 100)}% vel</span>` : ""}</span><span class="ok">${ICON.check}</span></button>`));
+  e.done.forEach((s, j) => rows.push(`<button class="setrow done" data-w="editset" data-j="${j}" aria-label="Editar serie ${j + 1}"><span class="n">${j + 1}</span><span class="v">${kgn(s.kg)}<small>kg</small></span><span class="v">${s.reps}<small>reps</small></span><span class="xs b">RIR ${s.rir}${s.rir >= 4 ? "+" : ""}<span class="vb" style="display:block">RPE ${String(s.rpe ?? rpeFromRir(s.rir)).replace(".", ",")}</span>${s.v ? `<span class="vb" style="display:block">−${Math.round(s.v.vl * 100)}% vel</span>` : ""}</span><span class="ok">${ICON.check}</span></button>`));
   const cur = !complete || e.extra ? `<div class="editor-set" id="curSet">
       <div class="between"><b>${complete ? "Serie extra" : `Serie ${n + 1} de ${e.series}`}</b><span class="pill">${e.next ? kg(e.next) : "Carga de prueba"} × ${e.tgt}${e.rmax > e.tgt ? "–" + e.rmax : ""}</span></div>
       ${!e.next && !n ? `<div class="xs muted" style="line-height:1.45">Primera vez: elige un peso con el que hagas unas ${e.tgt} reps dejando ${e.rir} en reserva. A partir de aquí calculo yo.</div>` : ""}
@@ -133,7 +134,11 @@ document.addEventListener("click", async (ev) => {
   if (w === "finish") return finishSheet();
   if (w === "cam") return openCamera({ ex: e.ex, rirTarget: e.rir, kg: e.inp.kg, candidates: d.ex.map((x) => x.ex), onDone: async (res) => {
     if (!res || !res.reps.length) return; const sc = setCurve(res.reps, profile(e.ex, S.extra).demanda); const reg = sc ? Object.entries(sc.hist).sort((a, b) => b[1] - a[1])[0] : null;
-    e.cam = { vl: Math.round(res.metrics.vl * 100) / 100, mcv: res.reps.map((r) => Math.round(r.mcv * 100) / 100), rom: res.reps.map((r) => Math.round(r.rom * 100)), rir: res.rir != null ? Math.round(res.rir * 10) / 10 : null, q: res.calidad, cam: res.camara, det: res.deteccion ? { p: res.deteccion.pattern, c: res.deteccion.conf } : null, stick: reg && reg[1] > 0 ? reg[0] : null, tec: ((res.tecnica && res.tecnica.list) || []).map((f) => ({ k: f.k, n: f.n })), prec: res.medida ? res.medida.precision : null };
+    // Datos de cada repetición para los algoritmos (y para exportar): velocidad, fuerza, potencia, tempo y recorrido.
+    const R = (k, f = 100) => res.reps.map((r) => (r[k] == null || !isFinite(r[k]) ? null : Math.round(r[k] * f) / f));
+    e.cam = { vl: Math.round(res.metrics.vl * 100) / 100, mcv: R("mcv"), mpv: R("mpv"), pv: R("pv"), rom: res.reps.map((r) => Math.round(r.rom * 100)), deg: R("romDeg", 1), con: R("conDur"), ecc: R("eccDur"), pausa: R("pausaAbajo"),
+      fMed: R("fMean", 1), fPk: R("fPeak", 1), pMed: R("pMean", 1), pPk: R("pPeak", 1), faltas: res.reps.map((r) => (r.faltas || []).map((f) => f.k)), masa: res.masa ? Math.round(res.masa.masa * 10) / 10 : null, rpe: res.rpe,
+      rir: res.rir != null ? Math.round(res.rir * 10) / 10 : null, q: res.calidad, cam: res.camara, det: res.deteccion ? { p: res.deteccion.pattern, c: res.deteccion.conf } : null, stick: reg && reg[1] > 0 ? reg[0] : null, tec: ((res.tecnica && res.tecnica.list) || []).map((f) => ({ k: f.k, n: f.n })), prec: res.medida ? res.medida.precision : null };
     e.camFull = res; e.inp.reps = res.reps.length; if (res.rir != null) e.inp.rir = A.clamp(Math.round(res.rir), 0, 4);
     await saveDraft(); drawWk();
   } });
@@ -141,7 +146,8 @@ document.addEventListener("click", async (ev) => {
 });
 
 async function logSet(d, i) {
-  const e = d.ex[i]; const s = { kg: e.inp.kg, reps: e.inp.reps, rir: e.inp.rir };
+  // RPE automático: escala basada en RIR (10 − RIR); con cámara, el RIR estimado por la velocidad.
+  const e = d.ex[i]; const s = { kg: e.inp.kg, reps: e.inp.reps, rir: e.inp.rir, rpe: rpeFromRir(e.inp.rir) };
   let vbtTip = "";
   if (e.cam) {
     s.v = e.cam; const full = e.camFull;
@@ -187,7 +193,7 @@ function editSet(d, i, j) {
     if (b.dataset.r) { s.reps = A.clamp(s.reps + Number(b.dataset.r), 1, 50); $("#eR", sh).textContent = s.reps; }
     if (b.dataset.rir) { s.rir = Number(b.dataset.rir); $$("[data-rir]", sh).forEach((x) => x.setAttribute("aria-pressed", String(x === b))); }
     if (b.id === "eOk" || b.id === "eDel") {
-      if (b.id === "eOk") e.done[j] = s; else e.done.splice(j, 1);
+      if (b.id === "eOk") { if (s.rir !== e.done[j].rir) s.rpe = rpeFromRir(s.rir); e.done[j] = s; } else e.done.splice(j, 1);
       e.next = e.done.length ? A.nextSetLoad(pObj(e, d), e.done, S.cfg) : e.kg; e.adj = ""; e.inp = { kg: e.next || s.kg, reps: e.tgt, rir: e.rir };
       closeSheet(); await saveDraft(); drawWk(); render();
     }
@@ -270,7 +276,7 @@ async function finish() {
   const setsOut = done.map((e) => {
     const best = Math.max(0, ...prev.filter((s) => s.ex === e.ex).map((s) => s.e)); const mine = Math.max(...e.done.map((s) => A.e1rm(s.kg, s.reps, s.rir)));
     if (best > 0 && mine > best + 0.01) prs.push({ ex: e.ex, e: mine, d: mine - best });
-    return { ex: e.ex, series: e.done.map((s) => ({ kg: s.kg, reps: s.reps, rir: s.rir, ...(s.v ? { v: s.v } : {}) })) };
+    return { ex: e.ex, series: e.done.map((s) => ({ kg: s.kg, reps: s.reps, rir: s.rir, rpe: s.rpe ?? rpeFromRir(s.rir), ...(s.v ? { v: s.v } : {}) })) };
   });
   const vol = setsOut.reduce((a, s) => a + s.series.reduce((x, y) => x + y.kg * y.reps, 0) * A.mult(s.ex, S.extra), 0);
   const fin = Date.now();

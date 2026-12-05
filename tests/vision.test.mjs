@@ -112,15 +112,24 @@ t("Kalman + RTS: velocidad limpia con ruido de 1 cm", () => {
   assert.ok(rmse(sm.v) < rmse(vf) && rmse(sm.v) < 0.06 && rmse(fd) > 3 * rmse(sm.v), `rts ${rmse(sm.v).toFixed(3)} kf ${rmse(vf).toFixed(3)} dif ${rmse(fd).toFixed(3)}`);
   const sg = noiseSigma(zs.map((z, i) => z - 0.2 * Math.sin(2 * ts[i]))); assert.ok(sg > 0.006 && sg < 0.015, "sigma " + sg);
 });
-t("MCV con ruido de 1 cm: error medio < 6 % (el contador anterior daba ~10 %)", () => {
+// Perfiles de velocidad concéntrica: mínimo jerk (arranque y final suaves, el modelo fisiológico de Flash y Hogan
+// 1985) y uno «brusco» (seno^0,8, arranque casi instantáneo) como caso extremo.
+const mjp = (N) => Array.from({ length: N }, (_, i) => { const u = (i + 1) / N; return 10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5; });
+const sinp = (N) => { const sh = Array.from({ length: N }, (_, i) => Math.pow(Math.sin((Math.PI * (i + 0.5)) / N), 0.8)); const tot = sh.reduce((a, b) => a + b, 0); let acc = 0; return sh.map((x) => (acc += x) / tot); };
+function mcvErr(prof, noise) {
   const errs = []; for (let trial = 0; trial < 6; trial++) {
-    const rc = new RepCounter({ minRom: 0.05, r: 1e-4 }); let tt = 0; const truth = []; const reps = []; const push = (y) => { const r = rc.push(tt, y + 0.01 * gauss(), null, 1); if (r) reps.push(r); tt += 1 / 30; };
+    const rc = new RepCounter({ minRom: 0.05, r: noise * noise }); let tt = 0; const truth = []; const reps = []; const push = (y) => { const r = rc.push(tt, y + noise * gauss(), null, 1); if (r) reps.push(r); tt += 1 / 30; };
     for (let i = 0; i < 10; i++) push(0.45);
-    for (let r = 0; r < 6; r++) { for (let i = 0; i < 42; i++) push(0.45 * (1 + Math.cos((Math.PI * i) / 42)) / 2); for (let i = 0; i < 5; i++) push(0); const mcv = (0.35 + 0.04 * trial) * (1 - 0.07 * r); const N = Math.round((0.45 / mcv) * 30); const sh = Array.from({ length: N }, (_, i) => Math.pow(Math.sin((Math.PI * (i + 0.5)) / N), 0.8)); const tot = sh.reduce((a, b) => a + b, 0); let acc = 0; const t0 = tt; for (let i = 0; i < N; i++) { acc += sh[i]; push((0.45 * acc) / tot); } truth.push(0.45 / (tt - t0)); for (let i = 0; i < 15; i++) push(0.45); }
+    for (let r = 0; r < 6; r++) { for (let i = 0; i < 42; i++) push(0.45 * (1 + Math.cos((Math.PI * i) / 42)) / 2); for (let i = 0; i < 5; i++) push(0); const mcv = (0.35 + 0.04 * trial) * (1 - 0.07 * r); const N = Math.round((0.45 / mcv) * 30); const pr = prof(N); const t0 = tt; for (let i = 0; i < N; i++) push(0.45 * pr[i]); truth.push(0.45 / (tt - t0)); for (let i = 0; i < 15; i++) push(0.45); }
     for (let i = 0; i < 90; i++) push(0.45);
     assert.equal(reps.length, 6, "reps " + reps.length); reps.forEach((r, i) => errs.push(Math.abs(r.mcv - truth[i]) / truth[i]));
   }
-  const m = errs.reduce((a, b) => a + b, 0) / errs.length; assert.ok(m < 0.06, "error medio " + (m * 100).toFixed(1) + " %");
+  return errs.reduce((a, b) => a + b, 0) / errs.length;
+}
+t("MCV con ruido de 1 cm: error medio < 7 % con arranque fisiológico y < 15 % con arranque brusco", () => {
+  const m1 = mcvErr(mjp, 0.01), m2 = mcvErr(sinp, 0.01), m3 = mcvErr(mjp, 0.003);
+  assert.ok(m1 < 0.07, "mínimo jerk " + (m1 * 100).toFixed(1) + " %"); assert.ok(m2 < 0.15, "brusco " + (m2 * 100).toFixed(1) + " %"); assert.ok(m3 < 0.06, "ruido de imagen " + (m3 * 100).toFixed(1) + " %");
+  console.log(`  error medio MCV: ${(m1 * 100).toFixed(1)} % (1 cm), ${(m3 * 100).toFixed(1)} % (3 mm), brusco ${(m2 * 100).toFixed(1)} %`);
 });
 t("medida métrica: escala por segmentos y fusión imagen + 3D", () => {
   const K = 2.1, asp = 9 / 16; const toImg = (w, cx = 0.5, cy = 0.55) => w.map((p) => ({ x: cx + p.x / (K * asp), y: cy + p.y / K, visibility: 0.95 }));

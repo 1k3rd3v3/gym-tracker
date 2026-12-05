@@ -79,7 +79,7 @@ export function render(top) {
   // Solo si no se ha vuelto a pintar otra vista entretanto.
   if (out.after) requestAnimationFrame(() => { if (id === renderId) out.after(); });
   if (top) window.scrollTo(0, 0);
-  const live = $("#fabLive"); if (live) { live.hidden = !S.draft; if (S.draft) live.textContent = S.draft.ex.reduce((a, e) => a + Math.min(e.done.length, e.series), 0); }
+  const live = $("#fabLive"); if (live) { live.hidden = !S.draft; if (S.draft) { const n = S.draft.ex.reduce((a, e) => a + Math.min(e.done.length, e.series), 0); live.textContent = n || "•"; live.title = n ? n + " series hechas" : "Entreno empezado"; } }
 }
 export function appbar(title, sub, { back, actions = "" } = {}) {
   const t = S.cfg.tema || "auto"; const ic = t === "dark" ? ICON.moon : t === "light" ? ICON.sun : ICON.auto;

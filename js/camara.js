@@ -8,6 +8,8 @@ import { profile, PATTERNS } from "./science/profiles.js";
 import { REGION_LABEL, setCurve } from "./science/curves.js";
 import { afterSet, vlStopFor } from "./science/vbt.js";
 import { vbtOf, learnVision } from "./engine.js";
+import { weightTrend } from "./algo.js";
+import { FASE, COLOR } from "./vision/phases.js";
 
 let cur = null;
 const host = () => $("#cam");
@@ -38,8 +40,12 @@ export function openCamera({ ex, standalone = false, rirTarget = 1, kg = null, o
     bot.innerHTML = `<button class="btn block" data-c="start">${ICON.cam} Abrir cámara</button>`;
   };
   intro();
-  let phase = { fase: "quieto", since: 0 }; let lastLvl = null;
-  const sess = new VisionSession({ ex, extra: S.extra, rirTarget, candidates: [ex, ...candidates].filter(Boolean), personal: vbtOf(ex) || {}, modelo: (S.vision || {}).modelo || null, altura: S.cfg.altura || 1.75, calidad: S.cfg.visionCalidad || "full", on: {
+  let lastLvl = null, lastVoice = 0, cueT = 0;
+  // Peso corporal para la masa del sistema: tendencia de tus pesajes o, si no hay, una estimación por tu altura.
+  const tr = weightTrend(S.cuerpo || []); const bw = tr.length ? tr[tr.length - 1].trend : S.cfg.altura ? 23.5 * S.cfg.altura ** 2 : 75;
+  const speak = (t) => { const now = Date.now(); if (now - lastVoice < 3500) return; lastVoice = now; say(t); };
+  const cue = (txt, cls = "") => { const c = $("#cCue"); if (!c) return; c.className = "cue show " + cls; c.textContent = txt; clearTimeout(cueT); cueT = setTimeout(() => { const d = $("#cCue"); if (d) d.className = "cue"; }, 1600); };
+  const sess = new VisionSession({ ex, extra: S.extra, rirTarget, candidates: [ex, ...candidates].filter(Boolean), personal: vbtOf(ex) || {}, modelo: (S.vision || {}).modelo || null, altura: S.cfg.altura || 1.75, calidad: S.cfg.visionCalidad || "full", kg: kg || 0, bw, on: {
     stage: (s) => {
       stEl.textContent = { cargando: "Cargando el modelo…", colocar: "Colocación del móvil", listo: "Listo: empieza cuando quieras", serie: "Serie en curso", fin: "Serie terminada" }[s] || "";
       if (s === "cargando") { hud.innerHTML = `<div></div><div class="advice"><b>Cargando…</b><span>La primera vez descarga el modelo de pose (unos 14 MB); después funciona sin conexión.</span></div>`; bot.innerHTML = ""; }
@@ -48,10 +54,20 @@ export function openCamera({ ex, standalone = false, rirTarget = 1, kg = null, o
     },
     status: (st) => { if (sess.stage === "colocar") drawPlace(st); },
     model: (q) => { const n = $("#cModel"); if (n) n.textContent = q === "lite" ? "Modelo rápido (tu móvil iba lento)" : "Modelo preciso"; },
+    // Tiempo real (~11 veces por segundo): fase con su color, tempo de la bajada y velocidad en vivo.
     tick: (ph) => {
-      const now = performance.now(); if (ph.fase !== phase.fase) phase = { fase: ph.fase, since: now };
-      const e = $("#cPh"); if (!e) return; const secs = (now - phase.since) / 1000;
-      e.innerHTML = ph.fase === "baja" ? `<i class="dn"></i>Bajando · ${dec(secs)} s` : ph.fase === "sube" ? `<i class="upa"></i>Subiendo · ${dec(Math.abs(ph.v), 2)} m/s` : `<i></i>${sess.reps.length ? "Pausa" : "Esperando la primera repetición"}`;
+      const e = $("#cPh"); if (!e || !ph.fase) return; const col = COLOR[ph.fase] || "#8E8E93";
+      e.style.setProperty("--pc", col); e.innerHTML = `<i></i><b>${FASE[ph.fase] || ""}</b><span>${dec(ph.t || 0)} s</span>`;
+      const tb = $("#cTempo"); if (tb) { const ecc = ph.fase === "excentrica"; tb.hidden = !ecc; if (ecc) { const u = Math.min(1, (ph.t || 0) / (ph.eccTarget || 2)); tb.firstElementChild.style.width = u * 100 + "%"; tb.classList.toggle("ok", (ph.t || 0) >= 1.5); } }
+      const v = $("#cV"); if (v) v.textContent = ph.fase === "concentrica" ? fmt(Math.abs(ph.v || 0), 2) : sess.reps.length ? fmt(sess.reps[sess.reps.length - 1].mcv, 2) : "—";
+      const vl = $("#cVl"); if (vl) vl.textContent = ph.fase === "concentrica" ? "m/s ahora" : "m/s media";
+      const dp = $("#cDepth"); if (dp && ph.depth != null) dp.style.height = Math.min(100, ph.depth * 100) + "%";
+    },
+    // Regulación del movimiento: profundidad alcanzada, recorrido corto y bajada demasiado rápida.
+    cue: (e) => {
+      if (e.k === "profundidad") { vibrate(12); cue("✓ Profundidad", "ok"); }
+      if (e.k === "corto") { cue(`Baja más · ${Math.round(e.depth * 100)} %`, "warn"); speak("Más abajo"); }
+      if (e.k === "rapida") { cue(`Controla la bajada · ${dec(e.dur)} s`, "warn"); speak("Más lento al bajar"); }
     },
     rep: (rep, se) => {
       vibrate(15); const a = se.advice;
@@ -77,11 +93,13 @@ export function openCamera({ ex, standalone = false, rirTarget = 1, kg = null, o
   function drawLive() {
     const m = sess.reps.length ? sess.reps[sess.reps.length - 1] : null; const a = sess.advice; const vl = a ? a.vl || 0 : 0;
     const faults = m && m.faltas && m.faltas.length ? m.faltas : [];
-    hud.innerHTML = `<div class="stack" style="gap:8px"><div class="big3"><div><b>${sess.reps.length}</b><span>reps</span></div><div><b>${m ? fmt(m.mcv, 2) : "—"}</b><span>m/s media</span></div><div><b>${sess.reps.length > 1 ? "−" + Math.round(vl * 100) + "%" : "—"}</b><span>pérdida vel.</span></div></div>
+    hud.innerHTML = `<div class="stack" style="gap:8px"><div class="big3"><div><b>${sess.reps.length}</b><span>reps</span></div><div><b id="cV">${m ? fmt(m.mcv, 2) : "—"}</b><span id="cVl">m/s media</span></div><div><b>${sess.reps.length > 1 ? "−" + Math.round(vl * 100) + "%" : "—"}</b><span>pérdida vel.</span></div></div>
       <div class="vlbar" role="img" aria-label="Pérdida de velocidad ${Math.round(vl * 100)} % de un corte en ${Math.round(vlStop * 100)} %"><i style="width:${Math.min(100, (vl / Math.max(0.05, vlStop)) * 100)}%" class="${vl >= vlStop ? "hi" : vl >= 0.65 * vlStop ? "mid" : ""}"></i><span>corte ${Math.round(vlStop * 100)} %</span></div>
-      <div class="phase" id="cPh"><i></i>${sess.reps.length ? "Pausa" : "Esperando la primera repetición"}</div></div>
+      <div class="phrow"><div class="phase" id="cPh" role="status" aria-live="off"><i></i><b>${sess.reps.length ? "Pausa" : "Empieza cuando quieras"}</b></div><div class="tempo" id="cTempo" hidden aria-hidden="true"><i></i><span>2 s</span></div></div>
+      <div class="cue" id="cCue" role="status" aria-live="polite"></div></div>
+      <div class="depth" aria-hidden="true"><i id="cDepth"></i><span></span></div>
       <div class="stack" style="gap:8px">${faults.length ? `<div class="faults">${faults.map((f) => `<span class="${f.sev >= 2 ? "s2" : ""}">${esc(f.txt)}</span>`).join("")}</div>` : ""}
-      ${a ? `<div class="advice ${a.nivel}" role="status" aria-live="assertive"><b>${esc(a.titulo)}</b><span>${esc(a.detalle)}</span></div>` : `<div class="advice" role="status"><b>${sess.stage === "listo" ? "Empieza" : "Sigue"}</b><span>Cuento las repeticiones y mido la velocidad de ${p.track === "muneca" ? "la muñeca" : p.track === "cadera" ? "la cadera" : p.track === "tobillo" ? "el tobillo" : "los hombros"}, el recorrido y la técnica.</span></div>`}</div>`;
+      ${a ? `<div class="advice ${a.nivel}" role="status" aria-live="assertive"><b>${esc(a.titulo)}</b><span>${esc(a.detalle)}</span></div>` : `<div class="advice" role="status"><b>${sess.stage === "listo" ? "Empieza" : "Sigue"}</b><span>Azul: bajando · blanco: estiramiento · rojo: subiendo. Mido la velocidad de ${p.track === "muneca" ? "la muñeca" : p.track === "cadera" ? "la cadera" : p.track === "tobillo" ? "el tobillo" : "los hombros"}, el recorrido, el tempo y la técnica.</span></div>`}</div>`;
   }
   function summary(res) {
     say(res.reps.length ? `${res.reps.length} repeticiones` : "");
@@ -89,14 +107,17 @@ export function openCamera({ ex, standalone = false, rirTarget = 1, kg = null, o
     const adv = afterSet(res, { rmin: 6, rmax: 12, rirTarget, personal: vbtOf(ex) || {} });
     const det = res.deteccion; const other = det && det.ex && det.ex !== ex && det.conf >= 0.45 && det.pattern !== p.pattern;
     const maxV = Math.max(0.01, ...res.reps.map((r) => r.mcv)); const tec = res.tecnica || { list: [] }; const md = res.medida || {};
-    hud.innerHTML = `<div class="big3"><div><b>${res.reps.length}</b><span>reps</span></div><div><b>${m.n > 1 ? "−" + Math.round(m.vl * 100) + "%" : "—"}</b><span>pérdida vel.</span></div><div><b>${res.rir != null ? "~" + Math.round(res.rir) : "—"}</b><span>RIR estimado</span></div></div>
+    const k = res.cinetica; const N = (x) => (x == null || !isFinite(x) ? "—" : Math.round(x).toLocaleString("es-ES"));
+    hud.innerHTML = `<div class="big3"><div><b>${res.reps.length}</b><span>reps</span></div><div><b>${res.rpe != null ? dec(res.rpe, res.rpe % 1 ? 1 : 0) : "—"}</b><span>RPE estimado</span></div><div><b>${m.n > 1 ? "−" + Math.round(m.vl * 100) + "%" : "—"}</b><span>pérdida vel.</span></div></div>
       <div class="advice sum">
+        ${k ? `<div class="kin"><div><b>${fmt(k.mpv, 2)}</b><span>m/s propulsiva</span></div><div><b>${N(k.pMedia)}</b><span>W media</span></div><div><b>${N(k.fPico)}</b><span>N pico</span></div><div><b>${dec(k.ecc)}/${dec(k.con)}</b><span>s baja/sube</span></div></div>` : ""}
         <div class="wkbars" style="height:78px;margin:0 0 10px" role="img" aria-label="Velocidad por repetición">${res.reps.map((r, i) => `<div class="b"><em>${fmt(r.mcv, 2)}</em><i class="on${(r.faltas || []).some((f) => f.sev >= 2) ? " flt" : ""}" style="height:${Math.max(6, (r.mcv / maxV) * 46)}px"></i><small>${i + 1}</small></div>`).join("")}</div>
         ${tec.list.length ? `<div class="tec"><b>Técnica · ${tec.limpias}/${res.reps.length} limpias</b>${tec.list.slice(0, 3).map((f) => `<span>${esc(f.txt.replace(/\s*\(.*\)$/, ""))} · ${f.n} ${f.n > 1 ? "reps" : "rep"}</span>`).join("")}${tec.consejo ? `<small>${esc(tec.consejo)}</small>` : ""}</div>` : res.reps.length ? `<div class="tec"><b>Técnica limpia</b><small>Sin compensaciones detectadas en el recorrido medido.</small></div>` : ""}
         <span>${reg && reg[1] > 0 ? `Zona de frenada: <b>${esc(REGION_LABEL[reg[0]].toLowerCase())}</b>. ` : ""}${adv.tips.map(esc).join(" ")}${res.calidad < 0.6 ? " Calidad de seguimiento baja: tómalo como orientativo." : ""}</span>
         ${other ? `<div class="detq"><span>Parece <b>${esc(det.ex)}</b> (${Math.round(det.conf * 100)} %). ¿Qué hiciste?</span><div class="grid2"><button class="btn sm sec" data-c="was" data-p="${esc(det.pattern)}">${esc(PATTERNS[det.pattern].label)}</button><button class="btn sm sec" data-c="was" data-p="${esc(p.pattern)}">${esc(ex)}</button></div></div>` : det && det.conf >= 0.45 ? `<span class="xs" style="display:block;margin-top:8px;opacity:.8">Reconocido: ${esc(PATTERNS[det.pattern].label.toLowerCase())} (${Math.round(det.conf * 100)} %${det.personal ? ", con tu historial" : ""}).</span>` : ""}
+        ${res.reps.length && res.reps[0].pMean != null ? `<details class="reptab"><summary>Datos por repetición</summary><table><thead><tr><th>#</th><th>m/s</th><th>W</th><th>N pico</th><th>baja</th><th>sube</th><th>cm</th></tr></thead><tbody>${res.reps.map((r, i) => `<tr><td>${i + 1}</td><td>${fmt(r.mcv, 2)}</td><td>${N(r.pMean)}</td><td>${N(r.fPeak)}</td><td>${r.eccDur != null ? dec(r.eccDur) : "—"}</td><td>${dec(r.conDur)}</td><td>${Math.round(r.rom * 100)}</td></tr>`).join("")}</tbody></table><small>Masa del sistema ${fmt(res.masa ? res.masa.masa : null, 1)} kg (carga ${fmt(res.masa ? res.masa.externa : null, 1)} + cuerpo ${fmt(res.masa ? res.masa.cuerpo : null, 1)}). Fuerza = m·(g + a); potencia = F·v.</small></details>` : ""}
         <span class="meas">Precisión ${md.precision != null ? "±" + Math.round(md.precision * 100) + " %" : "—"} · ruido ${md.sigmaMm != null ? dec(md.sigmaMm, 1) + " mm" : "—"} · ${res.fps} fps${md.k ? ` · imagen ${Math.round((md.wImg || 0) * 100)} %` : " · solo 3D"}</span></div>`;
-    bot.innerHTML = res.reps.length ? `<button class="btn block" data-c="use">${standalone ? "Guardar medición" : `Usar: ${res.reps.length} reps${res.rir != null ? ` · RIR ${Math.min(4, Math.round(res.rir))}` : ""}`}</button><button class="btn sec block" data-c="again">Repetir</button>` : `<button class="btn sec block" data-c="again">No detecté repeticiones · Repetir</button>`;
+    bot.innerHTML = res.reps.length ? `<button class="btn block" data-c="use">${standalone ? "Guardar medición" : `Usar: ${res.reps.length} reps${res.rir != null ? ` · RIR ${Math.min(4, Math.round(res.rir))} · RPE ${dec(res.rpe, res.rpe % 1 ? 1 : 0)}` : ""}`}</button><button class="btn sec block" data-c="again">Repetir</button>` : `<button class="btn sec block" data-c="again">No detecté repeticiones · Repetir</button>`;
     if (res.camara) saveMeta({ camara: { ...(S.meta.camara || {}), [ex]: res.camara } }); cur._res = res; cur._label = other ? null : p.pattern;
   }
   const close = (res) => {

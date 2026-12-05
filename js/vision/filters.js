@@ -65,7 +65,7 @@ export class KalmanCA {
 
 // Filtro hacia delante + suavizado RTS hacia atrás sobre una serie (t, z, r). Devuelve posición, velocidad y aceleración.
 export function rtsSmooth(ts, zs, rs, q = 60) {
-  const n = ts.length; if (!n) return { x: [], v: [], a: [] };
+  const n = ts.length; if (!n) return { x: [], v: [], a: [], vsd: [] };
   const xf = [], Pf = [], xp = [], Pp = [], Fs = [];
   let x = [zs[0], 0, 0], P = [[rs[0], 0, 0], [0, 1, 0], [0, 0, 25]];
   for (let k = 0; k < n; k++) {
@@ -75,15 +75,16 @@ export function rtsSmooth(ts, zs, rs, q = 60) {
     x = [x[0] + K[0] * y, x[1] + K[1] * y, x[2] + K[2] * y]; P = P.map((row, i) => row.map((v, j) => v - K[i] * P[0][j]));
     xf[k] = x; Pf[k] = P;
   }
-  const xs = Array(n); xs[n - 1] = xf[n - 1]; let Ps = Pf[n - 1];
+  const xs = Array(n); xs[n - 1] = xf[n - 1]; let Ps = Pf[n - 1]; const vsd = Array(n); vsd[n - 1] = Math.sqrt(Math.max(0, Ps[1][1]));
   for (let k = n - 2; k >= 0; k--) {
-    const Pi = inv3(Pp[k + 1]); if (!Pi) { xs[k] = xf[k]; continue; }
+    const Pi = inv3(Pp[k + 1]); if (!Pi) { xs[k] = xf[k]; vsd[k] = Math.sqrt(Math.max(0, Pf[k][1][1])); continue; }
     const C = mm(mm(Pf[k], tr(Fs[k + 1])), Pi);
     const dx = xs[k + 1].map((v, i) => v - xp[k + 1][i]);
     xs[k] = xf[k].map((v, i) => v + C[i].reduce((s, c, j) => s + c * dx[j], 0));
-    Ps = add(Pf[k], mm(mm(C, sub(Ps, Pp[k + 1])), tr(C)));
+    Ps = add(Pf[k], mm(mm(C, sub(Ps, Pp[k + 1])), tr(C))); vsd[k] = Math.sqrt(Math.max(0, Ps[1][1]));
   }
-  return { x: xs.map((s) => s[0]), v: xs.map((s) => s[1]), a: xs.map((s) => s[2]) };
+  // vsd: desviación típica de la velocidad suavizada en cada instante (incertidumbre del propio filtro).
+  return { x: xs.map((s) => s[0]), v: xs.map((s) => s[1]), a: xs.map((s) => s[2]), vsd };
 }
 
 // Ruido de una señal casi quieta o lenta: MAD de la segunda diferencia (robusto a los movimientos).

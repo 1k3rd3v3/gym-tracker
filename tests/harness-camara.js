@@ -35,7 +35,7 @@ function frameOf(cam, aspect) {
   return { landmarks: [img], worldLandmarks: [wl] };
 }
 
-export async function run(kind = "squat", { reps = 4, swing = 0, fin = true } = {}) {
+export async function run(kind = "squat", { reps = 4, swing = 0, fin = true, mid = null } = {}) {
   const cv = Object.assign(document.createElement("canvas"), { width: 720, height: 1280 }); const g = cv.getContext("2d");
   const paint = setInterval(() => { g.fillStyle = "#777"; g.fillRect(0, 0, 720, 1280); g.fillStyle = "#888"; g.fillRect(Math.random() * 10, 0, 5, 5); }, 33);
   const stream = cv.captureStream(30); const gum = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = async () => stream;
@@ -43,7 +43,7 @@ export async function run(kind = "squat", { reps = 4, swing = 0, fin = true } = 
   sm.VisionSession.prototype.start = async function (...a) { sess = this; this.loop = () => {}; return st0.apply(this, a); };
   const cam = await import("../js/camara.js"); let res;
   const ex = kind === "squat" ? "Sentadilla goblet" : "Curl martillo";
-  cam.openCamera({ ex, standalone: true, onDone: (r) => { res = r; } });
+  cam.openCamera({ ex, standalone: true, kg: kind === "squat" ? 22 : 14, onDone: (r) => { res = r; } });
   await new Promise((r) => setTimeout(r, 200)); document.querySelector('#cam [data-c="start"]').click();
   const t0 = Date.now(); while (!(sess && sess.stage === "colocar") && Date.now() - t0 < 30000) await new Promise((r) => setTimeout(r, 100));
   const aspect = 720 / 1280; let pose = kind === "squat" ? squat(175) : curl(0); sess.lm = { detectForVideo: () => frameOf(pose, aspect) };
@@ -54,6 +54,8 @@ export async function run(kind = "squat", { reps = 4, swing = 0, fin = true } = 
     if (kind === "squat") { const n = 45; for (let i = 0; i < n; i++) step(squat(175 - (95 * (1 - Math.cos((Math.PI * i) / n))) / 2)); for (let i = 0; i < 5; i++) step(squat(80)); const m = 30 + 6 * r; for (let i = 0; i < m; i++) step(squat(80 + (95 * (1 - Math.cos((Math.PI * i) / m))) / 2)); truth.push(m / 30); for (let i = 0; i < 15; i++) step(squat(175)); }
     else { const n = 40; for (let i = 0; i < 8; i++) step(curl(0)); const m = 24 + 5 * r; for (let i = 0; i < m; i++) step(curl((1 - Math.cos((Math.PI * i) / m)) / 2, swing)); truth.push(m / 30); for (let i = 0; i < 6; i++) step(curl(1)); for (let i = 0; i < n; i++) step(curl(1 - (1 - Math.cos((Math.PI * i) / n)) / 2)); }
   }
+  // Terminar a mitad de una bajada o de una subida (para ver la fase en vivo).
+  if (mid) { const n = 24; for (let i = 0; i < n; i++) { const u = (1 - Math.cos((Math.PI * i) / (2 * n))) ; if (kind === "squat") step(squat(mid === "ecc" ? 175 - 95 * u / 2 : 80 + 95 * u / 2)); else step(curl(mid === "ecc" ? 1 - u / 2 : u / 2)); } }
   if (fin) for (let i = 0; i < 200 && sess.stage !== "fin"; i++) step(kind === "squat" ? squat(175) : curl(0));
   await new Promise((r) => setTimeout(r, 100));
   const out = { stage: sess.stage, medida: sess.measure.info(), ruido: sess.measure.noise, reps: sess.reps.map((r) => ({ rom: +r.rom.toFixed(3), mcv: +r.mcv.toFixed(3), deg: r.romDeg && Math.round(r.romDeg), faltas: r.faltas.map((f) => f.k) })), deteccion: sess.detected && { p: sess.detected.pattern, conf: +sess.detected.conf.toFixed(2), ex: sess.detected.ex }, hud: (document.querySelector("#cHud") || {}).innerText, bot: (document.querySelector("#cBot") || {}).innerText };

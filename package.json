@@ -1,1 +1,1 @@
-{"type":"module","private":true,"scripts":{"test":"node tests/science.test.mjs && node tests/vision.test.mjs"}}
+{"type":"module","private":true,"scripts":{"test":"node tests/science.test.mjs && node tests/vision.test.mjs && node tests/biomech.test.mjs"}}

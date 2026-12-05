@@ -107,3 +107,55 @@ Cada ejercicio tiene un perfil en `profiles.js` con su demanda neural, su suscep
 - Para vincular otro dispositivo se usa un QR o un código.
 - La prueba de extremo a extremo está en `tests/sync.e2e.mjs`.
 - El token es de grano fino, limitado a ese repositorio con permiso Contents ([plantillas de token](https://github.blog/changelog/2025-08-26-template-urls-for-fine-grained-pats-and-updated-permissions-ui)), y se guarda solo en cada dispositivo.
+
+## 10. Fases en tiempo real, cinética y RPE (`js/vision/phases.js`, `js/science/kinetics.js`)
+**Dirección de las fases.** Con pesos libres la resistencia es la gravedad. Por eso, en todos los patrones de la app:
+- la fase concéntrica del músculo principal es la que sube la carga, es decir, aumenta su energía potencial;
+- el punto más bajo de la trayectoria de la carga coincide con la posición alargada del músculo principal. Ejemplos: pecho en el press, bíceps con el codo extendido, glúteo y cuádriceps abajo en la sentadilla, isquios en el peso muerto rumano, gemelo en el estiramiento.
+
+Excepción: en el curl femoral tumbado la carga solo sube hasta ~90° de flexión; más allá la gravedad deja de oponerse. Las pruebas comprueban esta relación con la cinemática de cada patrón.
+
+**Estados en vivo:** bajando (azul), estiramiento (blanco), subiendo (rojo) y arriba (gris). Cómo se detectan:
+- Hay dos umbrales de velocidad (entrar con el alto, salir con el bajo) y 60 ms de histéresis.
+- El inicio de cada fase se fecha hacia atrás hasta donde la velocidad dejó de ser ~0, para medir la fase completa.
+- La figura se dibuja a la frecuencia de la pantalla y se adelanta con la velocidad de los dos últimos fotogramas, hasta 50 ms, para compensar el retraso del modelo.
+
+**Regulación:**
+- **Tempo:** repeticiones de 0,5 a 8 s producen una hipertrofia parecida (Schoenfeld et al. 2015). El objetivo práctico es una bajada de ~2 s, con aviso si dura menos de 1 s, porque se pierde control y empeora la medida.
+- **Intención:** la concéntrica se hace con intención máxima (González-Badillo et al. 2014).
+- **Profundidad:** se marca al llegar al ≥ 92 % de tu mejor recorrido de la serie y se avisa si te quedas por debajo del 80 %. Fundamento: el recorrido completo y el trabajo en posición alargada dan igual o más hipertrofia (Pedrosa 2022; Maeo 2021, 2023; Wolf 2023).
+
+**Fuerza y potencia.**
+- Se calculan con la segunda ley de Newton en vertical: F = m·(g + a) y P = F·v, sobre la trayectoria suavizada. Es el método de los sistemas de velocidad (Sánchez-Medina et al. 2010; Samozino et al. 2008; García-Ramos 2018).
+- **Masa del sistema** = carga + masa equivalente de los segmentos que se mueven con el punto medido. Usa las tablas de Winter (2009): masa de cada segmento y posición de su centro de masas. Cada segmento cuenta según cuánto sube su centro respecto al punto medido; así se conserva la energía potencial.
+  - Ejemplo: en la sentadilla se mueve el 79 % del peso corporal. Cabeza, tronco y brazos suben enteros, y los muslos un 56,7 %.
+- **Datos por repetición:** velocidad media y propulsiva (hasta que la deceleración supera a g), fuerza media, propulsiva y pico, y potencia media, propulsiva y pico.
+- **Límites de cada fase:** donde la velocidad deja de distinguirse de 0. Se usan 2,5 desviaciones típicas del propio filtro, con un mínimo del 2 % del pico.
+- **Extremos lentos:** se extrapolan con la aceleración en el punto de corte (τ ≈ 1,5·v/a). El impulso y el trabajo de esos tramos se cierran con la física: impulso m·g·τ ± m·v.
+- **Comprobación de impulso:** entre dos reposos, la fuerza media de la fase debe ser m·g. La app lo calcula en cada repetición (`fRel`).
+
+**Precisión en pruebas** (`tests/biomech.test.mjs`, 30 fps, ruido de 3 mm, trayectorias de mínimo jerk según Flash y Hogan 1985):
+
+| Medida | Error medio |
+|---|---|
+| Duración de la excéntrica | ±0,12 s |
+| Duración de la concéntrica | ±0,03 s |
+| Pausa abajo | ±0,09 s |
+| Fuerza media | ±0,6 % |
+| Potencia media | ±3 % |
+| Velocidad media | ±3 % |
+
+Sin ruido, la fuerza pico coincide con la teórica (±4 %). Con arranques bruscos, poco fisiológicos, la velocidad media queda en ±8 %.
+
+**RPE automático.** RPE = 10 − RIR, con la escala de RPE basada en repeticiones en reserva (Zourdos et al. 2016; Helms et al. 2016), redondeado a 0,5 y acotado entre 5 y 10.
+- **Con cámara:** el RIR sale de la pérdida de velocidad y de la velocidad de fallo personal.
+- **Sin cámara:** sale del RIR que anotas.
+
+**Datos guardados.** Cada serie medida guarda, por repetición:
+- velocidades (media, propulsiva y pico);
+- recorrido en cm y en grados;
+- tiempos de bajada, pausa y subida;
+- fuerza y potencia (medias y picos);
+- fallos técnicos.
+
+Por serie guarda además la masa del sistema, el RIR y el RPE estimados, la calidad, la colocación del móvil y el ejercicio reconocido. Todo se sincroniza y se puede exportar en CSV (Perfil › Datos › Repeticiones medidas), una fila por repetición, para análisis o modelos futuros.

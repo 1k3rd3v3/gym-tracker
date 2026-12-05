@@ -54,7 +54,7 @@ view("hoy", () => {
   const draft = S.draft;
   const meter = (v) => `<div class="meter" role="img" aria-label="${v} %"><i class="${v >= 75 ? "hi" : ""}" style="width:${Math.min(100, v)}%"></i><span class="tk" style="left:50%"></span><span class="tk" style="left:75%"></span></div>`;
   const todayCard = draft ? `<button class="card today tap c7" data-act="train" aria-label="Continuar entreno en curso">
-      <div class="label">Entreno en curso · ${Math.round((Date.now() - draft.inicio) / 60000)} min</div>
+      <div class="label">${Date.now() - draft.inicio < 3 * 3600e3 ? `Entreno en curso · ${Math.round((Date.now() - draft.inicio) / 60000)} min` : `Entreno sin terminar · ${esc(date(draft.fecha, { weekday: "long", day: "numeric", month: "short" }))}`}</div>
       <div class="dash-title">${esc(short(draft.dia))}</div>
       <div class="meta"><span class="pill">${ICON.layers} ${draft.ex.reduce((a, e) => a + Math.min(e.done.length, e.series), 0)}/${draft.ex.reduce((a, e) => a + (e.skip ? 0 : e.series), 0)} series</span><span class="pill">${ICON.dumb} ${draft.ex.length} ejercicios</span></div>
       <span class="btn block"><span class="sq">${ICON.play}</span>Continuar</span></button>`
