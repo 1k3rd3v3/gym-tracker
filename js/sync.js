@@ -128,4 +128,4 @@ export function parsePair(code) {
   try { const j = JSON.parse(atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))); return j.o && j.r && j.t ? { owner: j.o, repo: j.r, token: j.t } : null; } catch (e) { return null; }
 }
 // Plantilla de token de grano fino prellenada (el usuario elige el repositorio y confirma en GitHub).
-export const tokenUrl = () => "https://github.com/settings/personal-access-tokens/new?name=Gym+Tracker+sync&description=Sincroniza+Gym+Tracker+entre+m%C3%B3vil+y+ordenador&contents=write";
+export const tokenUrl = () => "https://github.com/settings/personal-access-tokens/new?name=Gym+Tracker+sync&description=Sincroniza+Gym+Tracker+entre+m%C3%B3vil+y+ordenador&expires_in=366&contents=write";
