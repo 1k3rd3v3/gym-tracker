@@ -7,6 +7,7 @@ import { buildEvents, fatigueAt, adjustForFatigue, calibrate, DEFAULT_CAL } from
 import { predictPlateau, trendFit, weeklySeries, plateauPlan } from "../js/science/plateau.js";
 import { estimateRIR, liveAdvice, setMetrics, loadVelocity, personalize, afterSet } from "../js/science/vbt.js";
 import { repCurve, setCurve, accumulate, analyze, BINS } from "../js/science/curves.js";
+import { sessionRpe, sessionLoad, dailyLoads, weekStats, loadWeeks, loadReading } from "../js/science/load.js";
 
 let ok = 0; const t = (name, fn) => { try { fn(); ok++; console.log("✓", name); } catch (e) { console.error("✗", name, "\n ", e.message); process.exitCode = 1; } };
 const H = 3600e3;
@@ -121,4 +122,17 @@ t("curvas: fallo marcado a mano sin cámara", () => {
   const a = analyze(BANCA, acc); assert.equal(a.region, "superior"); assert.ok(!a.coincide);
 });
 
+t("carga sRPE (Foster): carga, monotonía y strain calculados a mano", () => {
+  const ses = (fecha, srpe, min) => ({ fecha, srpe, duracion: min, sets: [] });
+  assert.equal(sessionLoad(ses("2026-11-30", 7, 60)), 420);
+  assert.equal(sessionRpe({ sets: [{ series: [{ rir: 1 }, { rir: 2 }, { rpe: 9 }] }] }), 8.5); // (9 + 8 + 9) / 3 = 8,67 → 8,5
+  const ss = [ses("2026-11-30", 7, 60), ses("2026-12-02", 8, 50), ses("2026-12-04", 6, 70)];
+  const w = weekStats(dailyLoads(ss, "2026-11-30", "2026-12-06")); // cargas: 420, 0, 400, 0, 420, 0, 0
+  const v = [420, 0, 400, 0, 420, 0, 0]; const mean = 1240 / 7; const sd = Math.sqrt(v.reduce((a, x) => a + (x - mean) ** 2, 0) / 7);
+  assert.ok(Math.abs(w.total - 1240) < 1e-9 && Math.abs(w.monotonia - mean / sd) < 1e-9 && Math.abs(w.strain - 1240 * (mean / sd)) < 1e-6, JSON.stringify(w));
+  // Todos los días igual (sin descanso): monotonía muy alta → aviso si además la carga es alta.
+  const diario = []; for (let i = 0; i < 35; i++) diario.push(ses(A.addDays("2026-11-02", i), i >= 28 ? 9 : 5, 60));
+  const ws = loadWeeks(diario, "2026-12-06", 5); const rd = loadReading(ws); assert.ok(ws[4].monotonia > 2 && /uniforme/.test(rd.texto), rd.texto);
+  assert.equal(sessionLoad({ fecha: "x", srpe: 7, duracion: 868, sets: [] }), 7 * 180, "entreno olvidado abierto: máximo 180 min");
+});
 console.log(`\n${ok} pruebas superadas${process.exitCode ? " · HAY FALLOS" : ""}`);

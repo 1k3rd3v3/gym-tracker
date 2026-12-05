@@ -40,6 +40,18 @@ export function loadPose(q = "full") {
   return lmP;
 }
 
+// Modelo en un worker (fuera del hilo principal). Se resuelve cuando el modelo está listo; si falla o tarda > 25 s, se rechaza
+// y la sesión usa el modelo en el hilo principal.
+export function createPoseWorker(q = "full") {
+  return new Promise((resolve, reject) => {
+    let w; try { w = new Worker(new URL("./pose-worker.js", import.meta.url)); } catch (e) { return reject(e); }
+    const to = setTimeout(() => { w.terminate(); reject(new Error("worker: tiempo agotado")); }, 25000);
+    w.onmessage = (e) => { const d = e.data || {}; if (d.type === "ready") { clearTimeout(to); w.onmessage = null; w.delegate = d.delegate; resolve(w); } else if (d.type === "error") { clearTimeout(to); w.terminate(); reject(new Error(d.error)); } };
+    w.onerror = (e) => { clearTimeout(to); w.terminate(); reject(e instanceof Error ? e : new Error("worker")); };
+    w.postMessage({ type: "init", base: new URL("../../vendor/", import.meta.url).href, q });
+  });
+}
+
 // Gravedad del dispositivo (acelerómetro con filtro paso bajo; orientación como respaldo).
 class Gravity {
   constructor() { this.g = null; this.o = null; this.hist = []; this.ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
@@ -90,9 +102,24 @@ export class VisionSession {
     await this.grav.start();
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
     const tr = this.stream.getVideoTracks()[0]; const st = tr.getSettings ? tr.getSettings() : {}; this.front = st.facingMode === "user"; this.camFps = st.frameRate || null;
-    video.srcObject = this.stream; video.muted = true; video.playsInline = true; await video.play();
-    this.lm = await loadPose(this.calidad);
+    video.srcObject = this.stream; video.muted = true; video.playsInline = true;
+    // Si la cámara no envía imagen en 8 s (bloqueada por otra app, permisos a medias), se avisa en vez de esperar sin fin.
+    await Promise.race([video.play(), new Promise((_, rej) => setTimeout(() => rej(new Error("La cámara no envía imagen. Ciérrala en otras apps y vuelve a intentarlo.")), 8000))]);
+    await this.initModel(this.calidad);
     this.setStage("colocar"); this.t0 = performance.now(); this.renderLoop(); this.loop(null);
+  }
+  // Modelo: primero en un worker (interfaz fluida); si no se puede, en el hilo principal.
+  async initModel(q) {
+    if (typeof Worker !== "undefined" && typeof createImageBitmap === "function" && !this.noWorker) {
+      try { this.attachWorker(await createPoseWorker(q)); return; } catch (e) { this.workerError = String(e && e.message); }
+    }
+    this.lm = await loadPose(q);
+  }
+  attachWorker(w) {
+    this.worker = w; this.inflight = false;
+    w.onmessage = (e) => { const d = e.data || {}; if (d.type !== "result" || this.stopped) return; this.inflight = false; if (d.error) return;
+      this.infMs = this.infMs ? 0.9 * this.infMs + 0.1 * d.ms : d.ms;
+      try { this.process({ landmarks: d.landmarks ? [d.landmarks] : [], worldLandmarks: d.world ? [d.world] : [] }, d.ts); } catch (err) { this.on.error && this.on.error(err); } };
   }
   // Dibujo a la frecuencia de la pantalla, con la figura adelantada según su velocidad (máx. 50 ms).
   renderLoop() {
@@ -112,18 +139,31 @@ export class VisionSession {
   // Modelo rápido si el móvil no llega: se cambia durante la colocación, nunca a mitad de serie.
   switchModel(q) {
     if (this.busy) return; this.busy = true;
-    loadPose(q).then((lm) => { this.lm = lm; this.calidad = q; this.autoLite = true; this.tsw = []; this.on.model && this.on.model(q, this); }).catch(() => {}).finally(() => { this.busy = false; });
+    const done = () => { this.calidad = q; this.autoLite = true; this.tsw = []; this.on.model && this.on.model(q, this); };
+    if (this.worker) { createPoseWorker(q).then((w) => { const old = this.worker; this.attachWorker(w); old.terminate(); done(); }).catch(() => {}).finally(() => { this.busy = false; }); return; }
+    loadPose(q).then((lm) => { this.lm = lm; done(); }).catch(() => {}).finally(() => { this.busy = false; });
   }
   // Brillo medio con una miniatura de 32×18 (solo un número; la imagen no se conserva).
   sampleLight(v) {
     try { const c = (this.lc ||= Object.assign(document.createElement("canvas"), { width: 32, height: 18 })); const g = (this.lg ||= c.getContext("2d", { willReadFrequently: true })); g.drawImage(v, 0, 0, 32, 18); const d = g.getImageData(0, 0, 32, 18).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; g.clearRect(0, 0, 32, 18); return s / (d.length / 4); } catch (e) { return null; }
   }
   frame(md) {
-    const v = this.video; if (v.readyState < 2 || this.busy || !this.lm) return;
+    const v = this.video; if (v.readyState < 2 || this.busy || (!this.lm && !this.worker)) return;
+    if (this.worker && this.inflight) return; // el worker sigue con el anterior: se salta este fotograma
     // Tiempo de captura del fotograma (mejor que el de proceso: la velocidad depende de él).
     let ts = (md && (md.captureTime || md.expectedDisplayTime)) || performance.now(); if (!(ts > this.lastTs)) ts = this.lastTs + 1; this.lastTs = ts;
+    if (this.worker) {
+      this.inflight = true; const w = this.worker;
+      createImageBitmap(v).then((bmp) => { if (this.stopped || w !== this.worker) { bmp.close && bmp.close(); this.inflight = false; return; } w.postMessage({ type: "frame", bitmap: bmp, ts }, [bmp]); }).catch(() => { this.inflight = false; });
+      return;
+    }
+    const t1 = performance.now(); const res = this.lm.detectForVideo(v, ts); this.infMs = this.infMs ? 0.9 * this.infMs + 0.1 * (performance.now() - t1) : performance.now() - t1;
+    this.process(res, ts);
+  }
+  // Procesa el resultado del modelo para el fotograma capturado en `ts` (venga del worker o del hilo principal).
+  process(res, ts) {
+    const v = this.video; if (this.stopped || !v) return; const t = ts / 1000;
     (this.tsw ||= []).push(ts); while (this.tsw.length > 2 && ts - this.tsw[0] > 2000) this.tsw.shift(); this.fps = this.tsw.length > 2 ? ((this.tsw.length - 1) * 1000) / (ts - this.tsw[0]) : 0;
-    const t1 = performance.now(); const res = this.lm.detectForVideo(v, ts); const t = ts / 1000; this.infMs = this.infMs ? 0.9 * this.infMs + 0.1 * (performance.now() - t1) : performance.now() - t1;
     const raw = res.landmarks && res.landmarks[0], wRaw = res.worldLandmarks && res.worldLandmarks[0];
     const aspect = v.videoWidth / Math.max(1, v.videoHeight); const up = this.grav.image(); const lev = levelFrom(up);
     const lms = raw ? this.smI.apply(raw, t) : null;
@@ -220,7 +260,7 @@ export class VisionSession {
       calidad: Math.round(this.quality() * 100) / 100, fps: Math.round(this.fps),
     };
   }
-  stop() { this.stopped = true; if (this.raf) cancelAnimationFrame(this.raf); this.grav.stop(); if (this.stream) this.stream.getTracks().forEach((t) => t.stop()); if (this.video) this.video.srcObject = null; }
+  stop() { this.stopped = true; if (this.raf) cancelAnimationFrame(this.raf); if (this.worker) { this.worker.terminate(); this.worker = null; } this.grav.stop(); if (this.stream) this.stream.getTracks().forEach((t) => t.stop()); if (this.video) this.video.srcObject = null; }
 
   // Figura de líneas (sin imagen), encajada en el lienzo conservando la proporción, con el ángulo de la
   // articulación principal, el punto seguido con su estela y un indicador de recorrido.

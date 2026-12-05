@@ -20,6 +20,21 @@ export function applyTheme(mode) {
 }
 export const isDark = () => cssVar("color-scheme") === "dark";
 
+// ── Movimiento ──
+// Respeta «Reducir movimiento» del sistema y la opción de la app (Perfil › Accesibilidad).
+export const motionOk = () => !matchMedia("(prefers-reduced-motion: reduce)").matches && document.documentElement.dataset.motion !== "off";
+// Números que cuentan desde 0 (cifras clave al entrar en una pantalla). Respeta el formato español (coma decimal, «k»).
+export function countUp(root, sel = ".stat .v, .tile .mid, .goalc .mid, .block .mid") {
+  root.querySelectorAll(sel).forEach((el) => {
+    const tn = [...el.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); if (!tn) return;
+    const m = tn.textContent.trim().match(/^(−?)([\d.]*\d)(,(\d+))?(k?)$/); if (!m) return;
+    const dec = m[4] ? m[4].length : 0; const target = Number(m[2].replace(/\./g, "") + (m[4] ? "." + m[4] : "")); if (!(target > 0)) return;
+    const t0 = performance.now(), dur = 650; const fmtN = (x) => m[1] + x.toLocaleString("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec }) + m[5];
+    const step = (now) => { const u = Math.min(1, (now - t0) / dur); const e = 1 - Math.pow(1 - u, 3); tn.textContent = fmtN(target * e); if (u < 1 && tn.isConnected) requestAnimationFrame(step); };
+    tn.textContent = fmtN(0); requestAnimationFrame(step);
+  });
+}
+
 // ── Hoja inferior ──
 let onClose = null, skipPop = 0, pendingPush = false;
 export function openSheet(html, { onOpen, close } = {}) {
@@ -27,21 +42,33 @@ export function openSheet(html, { onOpen, close } = {}) {
   closeSheet(true);
   layer.innerHTML = `<div class="backdrop" data-sheet-close></div><section class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</section>`;
   onClose = close || null;
-  const sh = $(".sheet", layer); if (onOpen) onOpen(sh);
+  const sh = $(".sheet", layer); if (onOpen) onOpen(sh); dragToClose(sh, layer);
   const f = sh.querySelector("[autofocus]"); if (f) setTimeout(() => f.focus(), 60);
   // Si aún está pendiente el «atrás» de la hoja anterior, la entrada de historial se añade cuando llegue.
   if (!had) { if (skipPop > 0) pendingPush = true; else if (!(history.state && history.state.sheet)) history.pushState({ sheet: 1 }, ""); }
   return sh;
 }
 export function closeSheet(silent) {
-  const layer = $("#layer"); if (!layer.querySelector(".sheet")) return;
-  layer.innerHTML = ""; const f = onClose; onClose = null;
+  const layer = $("#layer"); const sh = layer.querySelector(".sheet"); if (!sh) return;
+  // Salida animada solo cuando la cierra el usuario (si se sustituye por otra hoja, cambio inmediato).
+  if (!silent && motionOk()) { const bd = layer.querySelector(".backdrop"); sh.classList.add("closing"); if (bd) bd.classList.add("closing"); setTimeout(() => { if (layer.contains(sh)) layer.innerHTML = ""; }, 200); }
+  else layer.innerHTML = "";
+  const f = onClose; onClose = null;
   if (pendingPush) pendingPush = false;
   else if (!silent && history.state && history.state.sheet) { skipPop++; history.back(); }
   if (f) f();
 }
 window.addEventListener("popstate", () => { if (skipPop > 0) { skipPop--; if (!skipPop && pendingPush && $("#layer .sheet")) { pendingPush = false; history.pushState({ sheet: 1 }, ""); } return; } if ($("#layer .sheet")) { const f = onClose; onClose = null; $("#layer").innerHTML = ""; if (f) f(); } });
 document.addEventListener("click", (e) => { if (e.target.closest("[data-sheet-close]")) closeSheet(); });
+// Arrastrar la hoja hacia abajo para cerrarla (móvil). En ordenador las hojas son ventanas centradas.
+function dragToClose(sh, layer) {
+  if (matchMedia("(min-width: 1024px)").matches) return;
+  let y0 = null, dy = 0, t0 = 0; const bd = layer.querySelector(".backdrop");
+  sh.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && e.button !== 0) return; const top = sh.getBoundingClientRect().top; if (sh.scrollTop > 0 || e.clientY - top > 64 || e.target.closest("input, textarea, select, button:not(.grab)")) return; y0 = e.clientY; t0 = performance.now(); dy = 0; sh.style.transition = "none"; });
+  sh.addEventListener("pointermove", (e) => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translate(-50%, ${dy}px)`; if (bd) bd.style.opacity = String(Math.max(0, 1 - dy / 400)); });
+  const end = () => { if (y0 == null) return; const v = dy / Math.max(1, performance.now() - t0); y0 = null; sh.style.transition = ""; if (dy > 110 || v > 0.7) { sh.style.transform = `translate(-50%, 100%)`; if (bd) bd.style.opacity = "0"; setTimeout(() => closeSheet(), 160); } else { sh.style.transform = ""; if (bd) bd.style.opacity = ""; } };
+  sh.addEventListener("pointerup", end); sh.addEventListener("pointercancel", end);
+}
 export function confirmSheet(title, text, okLabel, onOk, danger) {
   openSheet(`<h2>${esc(title)}</h2><p class="muted sm" style="line-height:1.55;margin:8px 0 0">${esc(text)}</p><div class="stack" style="margin-top:18px"><button class="btn block" id="cfOk"${danger ? ' style="background:var(--text);color:var(--bg);box-shadow:none"' : ""}>${esc(okLabel)}</button><button class="btn sec block" data-sheet-close>Cancelar</button></div>`,
     { onOpen: (sh) => sh.querySelector("#cfOk").addEventListener("click", async () => { closeSheet(); await onOk(); }) });

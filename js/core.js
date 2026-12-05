@@ -2,7 +2,7 @@
 import { LIB, TEMPLATES, DEFAULT_CFG, BANCA } from "./data.js";
 import * as A from "./algo.js";
 import { db } from "./db.js";
-import { $, $$, esc, destroyCharts, applyTheme, ICON } from "./ui.js";
+import { $, $$, esc, destroyCharts, applyTheme, ICON, motionOk, countUp } from "./ui.js";
 
 export const S = {
   cfg: { ...DEFAULT_CFG }, rutina: null, extra: [], sesiones: [], cuerpo: [], diario: [], draft: null, meta: {}, fatCal: null, vbt: {}, curvas: {}, vision: {},
@@ -70,14 +70,24 @@ export function route() {
   if (LEGACY[v]) { v = LEGACY[v]; history.replaceState(null, "", "#" + v + (sub ? "/" + sub : "")); }
   S.view = VIEWS[v] ? v : "hoy"; S.sub = sub || null;
   $$(".tabbar .t").forEach((b) => (b.dataset.go === S.view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
-  render(true);
+  // Transición entre pantallas (View Transitions: Chrome/Edge 111+, Safari 18+, Firefox 144+); sin ella, cambio directo.
+  const run = () => render(true);
+  if (S._shown && document.startViewTransition && motionOk()) { const vt = document.startViewTransition(run); [vt.ready, vt.finished, vt.updateCallbackDone].forEach((p) => p && p.catch(() => {})); } else run(); // una transición saltada por otra no es un error
+  S._shown = true;
 }
 export function go(v) { const [a, ...b] = v.split("/"); v = [LEGACY[a] || a, ...b].join("/"); if (location.hash !== "#" + v) location.hash = v; else route(); }
 let renderId = 0;
 export function render(top) {
   destroyCharts();
   const out = VIEWS[S.view](); const id = ++renderId;
-  $("#app").innerHTML = out.html;
+  const app = $("#app"); app.innerHTML = out.html;
+  // Entrada escalonada de las tarjetas y números que cuentan, solo al llegar a una pantalla (no en cada actualización).
+  if (top && motionOk()) {
+    const items = [...app.children].flatMap((el) => (el.matches(".dash, .plangrid") ? [...el.querySelectorAll(":scope > *, :scope > .pcol > *")] : [el]));
+    items.slice(0, 16).forEach((el, i) => el.style.setProperty("--i", Math.min(i, 10)));
+    app.classList.remove("enter"); void app.offsetWidth; app.classList.add("enter"); clearTimeout(S._enterT); S._enterT = setTimeout(() => app.classList.remove("enter"), 1000);
+    countUp(app);
+  }
   // Solo si no se ha vuelto a pintar otra vista entretanto.
   if (out.after) requestAnimationFrame(() => { if (id === renderId) out.after(); });
   if (top) window.scrollTo(0, 0);

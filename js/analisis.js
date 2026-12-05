@@ -6,6 +6,7 @@ import { S, hoy, sets, kf, days, view, on, render, appbar, section, load, barra,
 import { $, $$, esc, fmt, kg, kgn, sign, date, openSheet, closeSheet, confirmSheet, toast, chart, line, grad, axY, axX, col, ICON } from "./ui.js";
 import { fatigaTab, mesetaTab, curvasTab } from "./ciencia.js";
 import { syncDot } from "./hoy.js";
+import { loadWeeks, loadReading } from "./science/load.js";
 
 // Cuatro secciones claras: Progreso (fuerza, volumen y cuerpo), Recuperación (fatiga por tejido y mesetas),
 // Técnica (curvas de fuerza y velocidad con la cámara) e Historial. Las rutas antiguas siguen funcionando.
@@ -19,7 +20,7 @@ view("analisis", () => {
   t = TABS.some(([k]) => k === t) ? t : S.tab.prog && TABS.some(([k]) => k === S.tab.prog) ? S.tab.prog : "progreso"; S.tab.prog = t;
   let body;
   if (t === "progreso") { const pg = PG.some(([k]) => k === S.tab.pg) ? S.tab.pg : "fuerza"; const inner = { fuerza, volumen, cuerpo }[pg](); body = { html: `<div class="seg" style="margin-top:12px" role="group" aria-label="Progreso">${PG.map(([k, v]) => `<button data-act="pgtab" data-t="${k}" aria-pressed="${k === pg}">${v}</button>`).join("")}</div>${inner.html}`, after: inner.after }; }
-  else if (t === "recuperacion") { const f = fatigaTab(), m = mesetaTab(); body = merge(f, { html: `<div id="aMeseta" class="sec-break"><h2>Predictor de mesetas</h2></div>` }, m); }
+  else if (t === "recuperacion") { const f = fatigaTab(), m = mesetaTab(); body = merge(cargaCard(), f, { html: `<div id="aMeseta" class="sec-break"><h2>Predictor de mesetas</h2></div>` }, m); }
   else if (t === "tecnica") body = curvasTab();
   else body = historial();
   const anchor = S.tab.anchor; S.tab.anchor = null;
@@ -27,6 +28,18 @@ view("analisis", () => {
     after: () => { body.after && body.after(); if (anchor === "meseta") { const e = document.getElementById("aMeseta"); if (e) e.scrollIntoView({ block: "start" }); } } };
 });
 on("pgtab", (el) => { S.tab.pg = el.dataset.t; render(); });
+// Carga de la semana con el método sRPE (RPE de la sesión × minutos), monotonía y strain (Foster).
+function cargaCard() {
+  const ws = loadWeeks(S.sesiones, hoy(), 8); const rd = loadReading(ws); const c = rd.cur;
+  if (!ws.some((w) => w.total > 0)) return { html: "" };
+  const html = section("Carga de entrenamiento", `<div class="card"><div class="between" style="align-items:flex-end"><div><div class="label">Esta semana</div><div class="mid" style="margin-top:4px">${fmt(c.total, 0)}<span class="unit">UA</span></div></div>
+      <div class="xs muted" style="text-align:right;line-height:1.5">${rd.base ? `Habitual ${fmt(rd.base, 0)} UA` : ""}<br>Monotonía ${c.total ? fmt(Math.min(c.monotonia, 9.9), 1) : "—"} · strain ${c.total ? fmt(c.strain, 0) : "—"}</div></div>
+    <div class="chart sm" style="height:120px"><canvas id="cLoad" aria-label="Carga semanal de las últimas 8 semanas"></canvas></div>
+    <p class="sm" style="margin:10px 0 0;line-height:1.5">${esc(rd.texto)}</p>
+    <p class="xs muted" style="margin:6px 0 0;line-height:1.5">Carga = RPE de la sesión × minutos (método sRPE de Foster). Monotonía = media diaria ÷ variación entre días: por encima de 2, con carga alta, sube el riesgo de sobrecarga.</p></div>`);
+  const after = () => { const k = col(); chart("cLoad", { type: "bar", data: { labels: ws.map((w) => w.ini), datasets: [{ data: ws.map((w) => Math.round(w.total)), backgroundColor: ws.map((w, i) => (i === ws.length - 1 ? k.ink : `rgba(${k.inkRgb},0.25)`)), borderRadius: 8, borderSkipped: false }] }, options: { plugins: { tooltip: { callbacks: { title: (it) => "Semana del " + date(it[0].label), label: (i) => fmt(i.raw, 0) + " UA" } } }, scales: { x: { display: false }, y: { display: false, beginAtZero: true } } } }); };
+  return { html, after };
+}
 on("gtab", (el) => { S.tab.prog = el.dataset.t; S.sub = null; history.replaceState(null, "", "#analisis/" + el.dataset.t); render(); });
 on("per", (el) => { S.tab.per = el.dataset.p; render(); });
 const perChips = () => { const p = S.tab.per || "6M"; return `<div class="seg" style="margin-top:10px">${Object.keys(PER).map((k) => `<button data-act="per" data-p="${k}" aria-pressed="${k === p}">${k}</button>`).join("")}</div>`; };

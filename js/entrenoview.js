@@ -6,6 +6,7 @@ import { $, $$, esc, fmt, kg, sign, date, openSheet, closeSheet, confirmSheet, t
 import { rutinaTab } from "./editor.js";
 import { todayPlan, syncDot } from "./hoy.js";
 import { openCamera } from "./camara.js";
+import { loadWeeks, loadReading } from "./science/load.js";
 
 // Plan, de un vistazo: qué toca cada día de esta semana, en qué punto del bloque estás (y qué cambia), cómo vas hacia
 // tu objetivo y tu rutina. Lo complejo (mesociclo autorregulado, predictor de mesetas, fatiga, Kalman) trabaja detrás;
@@ -42,6 +43,8 @@ function overview() {
   const few = (l) => (l.length > 3 ? `${l.slice(0, 3).join(", ")} y ${l.length - 3} más` : l.join(", ")).toLowerCase();
   const cambio = m.deload ? `Semana de descarga: mitad de series y 2 repeticiones más en reserva${m.motivo ? ` (${esc(m.motivo)})` : ""}.` : ups.length || downs.length ? `${ups.length ? `Más series en <b>${esc(few(ups))}</b>` : ""}${ups.length && downs.length ? " · " : ""}${downs.length ? `menos en <b>${esc(few(downs))}</b>` : ""}: así responde tu fuerza.` : "Volumen estable: sigues progresando con lo que haces.";
   const nextDl = m.deload ? "" : dW ? `Descarga prevista la semana ${dW}${dp && dp.motivo ? ` · ${esc(dp.motivo)}` : ""}.` : `Descarga como muy tarde en la semana ${max}, o antes si tu fuerza deja de subir.`;
+  // Carga de la semana (sRPE) frente a tu habitual: el termómetro del bloque.
+  const lr = loadReading(loadWeeks(S.sesiones, H, 6)); const carga = lr.cur.total > 0 ? `<button class="loadline" data-go="analisis/recuperacion"><span>Carga esta semana</span><b>${fmt(lr.cur.total, 0)} UA${lr.base ? ` · habitual ${fmt(lr.base, 0)}` : ""}</b></button>` : "";
   // Objetivo
   const pr = A.benchProjection(sets(), S.cfg, H); const goal = S.cfg.objetivoBarra; const pw = A.planWeek(H, S.cfg); const p12 = PLAN_12[pw.idx];
   const objetivoCard = `<button class="card tap goalc" data-go="entreno/objetivo" aria-label="Objetivo de press de banca">
@@ -67,7 +70,7 @@ function overview() {
     <div class="pcol"><section class="section"><div class="section-h"><h2>Tu bloque</h2><button class="link" data-go="entreno/meso">Detalle</button></div>
       <div class="card block"><div class="between"><div><div class="mid">${m.deload ? "Descarga" : `Semana ${m.semana || 1} de ${dW || max}`}</div><div class="xs muted" style="margin-top:4px">${nextDl}</div></div></div>
         <div class="segs" role="img" aria-label="Semanas del bloque">${segs}</div>
-        <p class="sm" style="margin:12px 0 0;line-height:1.5">${cambio}</p></div></section>
+        <p class="sm" style="margin:12px 0 0;line-height:1.5">${cambio}</p>${carga}</div></section>
     <section class="section"><div class="section-h"><h2>Objetivo</h2></div>${objetivoCard}</section>
     ${volCard ? `<section class="section">${volCard}</section>` : ""}
     <section class="section">${rutinaCard}</section></div></div>`;

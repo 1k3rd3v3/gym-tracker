@@ -663,3 +663,56 @@ button.setrow { width: 100%; text-align: left; color: inherit; font: inherit; cu
 .cam .lower .advice > b { font-size: 17px; }
 .plangrid { display: grid; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1024px) { .plangrid { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 28px; align-items: start; } .plangrid .pcol > .section:first-child { margin-top: 8px; } }
+
+/* ── Movimiento: transiciones cortas (120–380 ms), curvas suaves y siempre con «Reducir movimiento» ── */
+:root { --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1); }
+.app.enter > *, .app.enter .dash > *, .app.enter .plangrid .pcol > * { animation: rise 0.46s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 38ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(12px) scale(0.985); } }
+::view-transition-old(root) { animation: vt-out 0.16s ease-in both; }
+::view-transition-new(root) { animation: vt-in 0.24s var(--ease-out) both; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; } }
+.tabbar { view-transition-name: tabbar; }
+.btn, .chip, .icon-btn, .li, .wday, .rday, .seg button, .tabs button, .rirs button, .stepper button, .pager button, .fab, .tabbar .t { transition: transform 0.14s var(--ease-out), background-color 0.2s, color 0.2s, box-shadow 0.2s, filter 0.2s, border-color 0.2s; }
+.btn:active, .chip:active, .icon-btn:active, .li:active, .wday:not([disabled]):active, .rday:active, .seg button:active, .tabs button:active, .rirs button:active, .pager button:active, .tabbar .t:active { transform: scale(0.96); }
+.fab:active { transform: scale(0.92); }
+.tabbar .t[aria-current="page"] svg { animation: bump 0.36s var(--ease-out); }
+@keyframes bump { 40% { transform: scale(1.18) translateY(-1px); } }
+.sheet { animation: up 0.38s var(--ease-sheet); transition: transform 0.32s var(--ease-sheet); }
+.sheet.closing { animation: down 0.2s ease-in forwards; }
+.backdrop { transition: opacity 0.2s; } .backdrop.closing { animation: fadeout 0.2s ease-in forwards; }
+@keyframes down { to { transform: translate(-50%, 100%); } }
+@keyframes fadeout { to { opacity: 0; } }
+.sheet .grab { padding: 6px 0; box-sizing: content-box; }
+.sheet .grab, .sheet .shead { touch-action: none; }
+@media (min-width: 1024px) { .sheet.closing { animation: popout 0.18s ease-in forwards; } @keyframes popout { to { opacity: 0; transform: translate(-50%, -48%) scale(0.98); } } }
+.toast { animation: toastin 0.32s var(--ease-out); }
+@keyframes toastin { from { opacity: 0; transform: translate(-50%, 14px) scale(0.98); } }
+.setrow.done.fresh { animation: pop 0.42s var(--ease-out); }
+.setrow.done.fresh .ok { animation: okpop 0.5s var(--ease-out); }
+@keyframes pop { 0% { transform: scale(0.96); } 60% { transform: scale(1.015); } }
+@keyframes okpop { 0% { transform: scale(0.4) rotate(-20deg); } 70% { transform: scale(1.15); } }
+.restbar .bar i { transition: width 0.25s linear; }
+.cam .score .reps b.bump { animation: repbump 0.36s var(--ease-out); }
+@keyframes repbump { 30% { transform: scale(1.22); } }
+.cam .ready, .cam .intro { animation: rise 0.4s var(--ease-out) both; }
+.cam .rsheet { animation: sheetup 0.42s var(--ease-sheet) both; }
+@keyframes sheetup { from { transform: translateY(40px); opacity: 0; } }
+.cam .phase, .cam .phase b, .cam .phase i { transition: color 0.15s, background-color 0.15s, box-shadow 0.15s, border-color 0.15s; }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+:root[data-motion="off"] ::view-transition-old(root), :root[data-motion="off"] ::view-transition-new(root) { animation: none !important; }
+@media (min-width: 1024px) { .sheet { animation: pop 0.26s var(--ease-out); } }
+/* Cámara simplificada: anillo de progreso de la colocación, veredicto y ayuda */
+.cam .ctop .icon-btn[data-c="help"] { font-weight: 800; font-size: 17px; }
+.cam:not([data-stage="colocar"]) [data-c="help"] { display: none; }
+.cam .pmsg { grid-template-columns: 56px minmax(0, 1fr); }
+.cam .pmsg .pring { grid-row: span 2; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#F4F4F5 calc(var(--p) * 360deg), rgba(255, 255, 255, 0.14) 0); transition: background 0.3s; }
+.cam .pmsg .pring b { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: rgba(22, 22, 25, 0.92); font-size: 13px; }
+.cam .pmsg .lvl { grid-column: 1 / -1; grid-row: auto; margin-top: 10px; height: 30px; }
+.cam .verdict { margin: 0 0 12px; font-size: 15px; line-height: 1.45; color: #E4E4E7; text-align: center; }
+.cam .verdict b { color: #fff; }
+.srpe { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
+.srpe button { height: 44px; border-radius: 12px; border: 1px solid var(--stroke); background: var(--surface-solid); font-weight: 800; font-size: 15px; }
+.srpe button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); box-shadow: var(--shadow-ink); }
+.loadline { display: flex; justify-content: space-between; gap: 10px; width: 100%; margin-top: 12px; padding: 10px 0 0; border: 0; border-top: 1px solid var(--stroke); background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; }
+.loadline span { color: var(--muted); font-weight: 600; } .loadline b { font-variant-numeric: tabular-nums; }

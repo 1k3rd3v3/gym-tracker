@@ -89,7 +89,7 @@ function exBlock(d, i) {
   if (!e.inp) e.inp = { kg: e.next || (e.last ? e.last.kg : A.roundDb(10, S.cfg)), reps: e.tgt, rir: e.rir };
   const rows = [];
   warm.forEach((w, j) => { const ok = e.warm.includes(j); rows.push(`<div class="setrow warm ${ok ? "done" : ""}"><span class="n">C${j + 1}</span><span class="v">${kgn(w.kg)}<small>kg</small></span><span class="v">${w.reps}<small>reps</small></span><span class="xs muted">${w.pct} %</span><button class="ok" data-w="warm" data-j="${j}" aria-label="Calentamiento ${j + 1} ${ok ? "hecho" : "pendiente"}">${ok ? ICON.check : ""}</button></div>`); });
-  e.done.forEach((s, j) => rows.push(`<button class="setrow done" data-w="editset" data-j="${j}" aria-label="Editar serie ${j + 1}"><span class="n">${j + 1}</span><span class="v">${kgn(s.kg)}<small>kg</small></span><span class="v">${s.reps}<small>reps</small></span><span class="xs b">RIR ${s.rir}${s.rir >= 4 ? "+" : ""}<span class="vb" style="display:block">RPE ${String(s.rpe ?? rpeFromRir(s.rir)).replace(".", ",")}</span>${s.v ? `<span class="vb" style="display:block">−${Math.round(s.v.vl * 100)}% vel</span>` : ""}</span><span class="ok">${ICON.check}</span></button>`));
+  e.done.forEach((s, j) => rows.push(`<button class="setrow done${j === e.done.length - 1 && e.justLogged && Date.now() - e.justLogged < 1500 ? " fresh" : ""}" data-w="editset" data-j="${j}" aria-label="Editar serie ${j + 1}"><span class="n">${j + 1}</span><span class="v">${kgn(s.kg)}<small>kg</small></span><span class="v">${s.reps}<small>reps</small></span><span class="xs b">RIR ${s.rir}${s.rir >= 4 ? "+" : ""}<span class="vb" style="display:block">RPE ${String(s.rpe ?? rpeFromRir(s.rir)).replace(".", ",")}</span>${s.v ? `<span class="vb" style="display:block">−${Math.round(s.v.vl * 100)}% vel</span>` : ""}</span><span class="ok">${ICON.check}</span></button>`));
   const cur = !complete || e.extra ? `<div class="editor-set" id="curSet">
       <div class="between"><b>${complete ? "Serie extra" : `Serie ${n + 1} de ${e.series}`}</b><span class="pill">${e.next ? kg(e.next) : "Carga de prueba"} × ${e.tgt}${e.rmax > e.tgt ? "–" + e.rmax : ""}</span></div>
       ${!e.next && !n ? `<div class="xs muted" style="line-height:1.45">Primera vez: elige un peso con el que hagas unas ${e.tgt} reps dejando ${e.rir} en reserva. A partir de aquí calculo yo.</div>` : ""}
@@ -165,7 +165,7 @@ async function logSet(d, i) {
     }
     e.cam = null; e.camFull = null; e.askFail = false;
   } else e.askFail = s.rir === 0;
-  e.done.push(s); vibrate(25);
+  e.done.push(s); e.justLogged = Date.now(); vibrate(25);
   if (e.extra) e.extra = false;
   const prev = e.next; e.next = A.nextSetLoad(pObj(e, d), e.done, S.cfg);
   e.adj = e.next && prev && e.next !== prev ? (e.next < prev ? `Bajo a <b>${kg(e.next)}</b>: la serie costó más de lo previsto.` : `Subo a <b>${kg(e.next)}</b>: te sobró fuerza.`) : e.next && !prev ? `Calibrado con esta serie: la siguiente con <b>${kg(e.next)}</b>.` : "";
@@ -267,15 +267,21 @@ async function askNotify() { try { if (S.cfg.descansoAuto && "Notification" in w
 // ── Terminar ──
 function finishSheet() {
   const d = S.draft; const pend = d.ex.filter(left).reduce((a, e) => a + (e.series - e.done.length), 0); const n = d.ex.reduce((a, e) => a + e.done.length, 0);
+  // RPE de la sesión (escala CR-10, método de Foster): preseleccionado con la media de tus series; un toque para cambiarlo.
+  const rp = []; d.ex.forEach((e) => e.done.forEach((s) => { const v = s.rpe ?? (s.rir != null ? 10 - s.rir : null); if (v != null) rp.push(v); }));
+  let srpe = rp.length ? Math.max(1, Math.min(10, Math.round(rp.reduce((a, b) => a + b, 0) / rp.length))) : 7;
+  const LBL = { 3: "suave", 5: "dura", 7: "muy dura", 9: "casi máxima", 10: "máxima" };
   openSheet(`<div class="shead"><h2>Terminar entreno</h2><button class="icon-btn" data-sheet-close aria-label="Cerrar">${ICON.close}</button></div>
     <p class="muted sm" style="line-height:1.5;margin:6px 0 0">${n} series registradas en ${Math.round((Date.now() - d.inicio) / 60000)} min.${pend ? ` Quedan ${pend} series sin hacer: no pasa nada, se guarda lo hecho.` : " Lo has completado todo."}</p>
+    <div class="field" style="margin-top:16px"><span>¿Cómo de dura fue la sesión? (RPE de la sesión)</span><div class="srpe" role="group" aria-label="RPE de la sesión">${[3, 4, 5, 6, 7, 8, 9, 10].map((v) => `<button data-srpe="${v}" aria-pressed="${v === srpe}" title="${LBL[v] || ""}">${v}</button>`).join("")}</div><span class="xs dim" id="fLbl">${esc(LBL[srpe] || "")} · con esto calculo tu carga de la semana (RPE × minutos)</span></div>
     <div class="stack" style="margin-top:16px"><button class="btn block" id="fOk"${n ? "" : " disabled"}>Guardar entreno</button><button class="btn sec block" data-sheet-close>Seguir entrenando</button><button class="btn ghost block" id="fDel">Descartar sin guardar</button></div>`, { onOpen: (sh) => sh.addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
-    if (b.id === "fOk") { closeSheet(true); finish(); }
+    if (b.dataset.srpe) { srpe = Number(b.dataset.srpe); $$("[data-srpe]", sh).forEach((x) => x.setAttribute("aria-pressed", String(x === b))); const l = $("#fLbl", sh); if (l) l.textContent = (LBL[srpe] || `RPE ${srpe}`) + " · con esto calculo tu carga de la semana (RPE × minutos)"; return; }
+    if (b.id === "fOk") { closeSheet(true); finish(srpe); }
     if (b.id === "fDel") confirmSheet("¿Descartar el entreno?", "Se borrarán las series de esta sesión. No se puede deshacer.", "Descartar", async () => { S.draft = null; await saveDraft(); wakeLock(false); closeWk(); drawRest(); toast("Entreno descartado."); }, true);
   }) });
 }
-async function finish() {
+async function finish(srpe = null) {
   const d = S.draft; const done = d.ex.filter((e) => e.done.length); if (!done.length) return;
   const benchBefore = kf(BANCA);
   const prev = sets().filter((s) => s.fecha <= d.fecha); const prs = [];
@@ -286,7 +292,7 @@ async function finish() {
   });
   const vol = setsOut.reduce((a, s) => a + s.series.reduce((x, y) => x + y.kg * y.reps, 0) * A.mult(s.ex, S.extra), 0);
   const fin = Date.now();
-  const ses = { id: `${d.fecha}_${fin}`, fecha: d.fecha, dia: d.dia, sets: setsOut, prs: prs.length, vol: Math.round(vol), duracion: Math.round((fin - d.inicio) / 60000), readiness: d.readiness, deload: !!d.deload, fin };
+  const ses = { id: `${d.fecha}_${fin}`, fecha: d.fecha, dia: d.dia, sets: setsOut, prs: prs.length, vol: Math.round(vol), duracion: Math.round((fin - d.inicio) / 60000), srpe, carga: srpe ? srpe * Math.min(180, Math.round((fin - d.inicio) / 60000)) : null, readiness: d.readiness, deload: !!d.deload, fin };
   await db.put("sesiones", ses); S.draft = null; await saveDraft(); wakeLock(false); S.ui.pl = {};
   await load(); S.dayIdx = null; closeWk(); drawRest();
   const benchAfter = kf(BANCA); const nSets = setsOut.reduce((a, s) => a + s.series.length, 0);

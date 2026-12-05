@@ -1,13 +1,13 @@
 // Service worker: guarda la app para que abra al instante y sin conexión (los datos viven en IndexedDB).
 // El modelo de pose y su WebAssembly (~29 MB) van en una caché aparte que no se borra al actualizar la app.
-const VERSION = "gymtracker-v10";
+const VERSION = "gymtracker-v11";
 const VISION = "gymtracker-vision-1";
 const FILES = ["./", "index.html", "manifest.webmanifest", "css/app.css", "fonts/jakarta.css", "fonts/jakarta-latin.woff2", "fonts/jakarta-latin-ext.woff2",
   "vendor/chart.umd.min.js", "vendor/qrcode.js",
   "js/app.js", "js/core.js", "js/ui.js", "js/algo.js", "js/data.js", "js/db.js", "js/demo.js", "js/sync.js", "js/engine.js",
   "js/hoy.js", "js/entreno.js", "js/entrenoview.js", "js/editor.js", "js/analisis.js", "js/ciencia.js", "js/perfil.js", "js/camara.js",
-  "js/science/profiles.js", "js/science/fatigue.js", "js/science/plateau.js", "js/science/vbt.js", "js/science/curves.js", "js/science/kinetics.js",
-  "js/vision/geometry.js", "js/vision/filters.js", "js/vision/measure.js", "js/vision/technique.js", "js/vision/phases.js", "js/vision/reps.js", "js/vision/classify.js", "js/vision/placement.js", "js/vision/session.js",
+  "js/science/profiles.js", "js/science/fatigue.js", "js/science/plateau.js", "js/science/vbt.js", "js/science/curves.js", "js/science/kinetics.js", "js/science/load.js",
+  "js/vision/geometry.js", "js/vision/filters.js", "js/vision/measure.js", "js/vision/technique.js", "js/vision/phases.js", "js/vision/pose-worker.js", "js/vision/reps.js", "js/vision/classify.js", "js/vision/placement.js", "js/vision/session.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/favicon-64.png", "icons/apple-touch-icon.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION && k !== VISION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

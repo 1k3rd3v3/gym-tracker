@@ -4,7 +4,7 @@ App web instalable (PWA) de **hipertrofia** para atletas avanzados que entrenan 
 
 - **Diseño:** cristal esmerilado redondeado y monocromo, con el rojo solo para avisos, y accesible. Se instala en Android, iPhone y ordenador, y sincroniza el móvil con el ordenador.
 
-**[Abrir la app](https://1k3rd3v3.github.io/gym-tracker/)** · [La ciencia detrás](docs/CIENCIA.md)
+**[Abrir la app](https://1k3rd3v3.github.io/gym-tracker/)** · [La ciencia detrás](docs/CIENCIA.md) · [Investigación: tecnología, diseño y planificación](docs/INVESTIGACION.md)
 
 ## Qué hace
 - **Hoy:** el entreno del día ya ajustado a tu fatiga, más asistencia de 30 días, volumen de 8 semanas, reps diarias, fatiga por tejido, predictor de mesetas, peso y objetivo de 100 kg en press banca.
@@ -26,7 +26,8 @@ App web instalable (PWA) de **hipertrofia** para atletas avanzados que entrenan 
   - autorregula por velocidad: te dice cuándo parar o bajar el peso, con matices.
 - **Curvas de fuerza:** detecta en qué punto del movimiento fallas, ya sea con la cámara o marcándolo a mano, y te propone variantes biomecánicas para esa zona.
 - **Plan:** tu semana día a día (hecho, hoy, previsto, descanso), tu bloque con qué cambia esta semana y cuándo toca descarga, tu objetivo y tu rutina; el detalle, a un toque.
-- **Análisis:** cuatro secciones: progreso, recuperación, técnica e historial.
+- **Análisis:** cuatro secciones: progreso, recuperación (con la carga sRPE, monotonía y strain), técnica e historial.
+- **Fluidez:** el modelo de pose corre en un worker (la interfaz no se bloquea), transiciones entre pantallas, entrada escalonada, hojas que se cierran arrastrando; todo respeta «Reducir movimiento».
 - **Entreno:**
   - modo a pantalla completa con calentamiento, superseries y descanso,
   - carga por filtro de Kalman serie a serie,

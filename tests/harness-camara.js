@@ -54,8 +54,9 @@ export async function run(kind = "squat", { reps = 4, swing = 0, fin = true, mid
   const cam = await import("../js/camara.js"); let res;
   const ex = kind === "squat" ? "Sentadilla goblet" : "Curl martillo";
   cam.openCamera({ ex, standalone: true, kg: kind === "squat" ? 22 : 14, onDone: (r) => { res = r; } });
-  await new Promise((r) => setTimeout(r, 200)); document.querySelector('#cam [data-c="start"]').click();
+  await new Promise((r) => setTimeout(r, 200)); document.querySelector('#cam [data-c="start"]')?.click(); // tras la primera vez la cámara arranca sola
   const t0 = Date.now(); while (!(sess && sess.stage === "colocar") && Date.now() - t0 < 30000) await new Promise((r) => setTimeout(r, 100));
+  if (sess.worker) { sess.worker.terminate(); sess.worker = null; } // el banco usa su propio «modelo» sintético
   const aspect = 720 / 1280; let pose = kind === "squat" ? squat(175) : curl(0); sess.lm = { detectForVideo: () => { const r = frameOf(pose, aspect); lastImg = frameOf.last; return r; } };
   let T = performance.now() + 1000; const step = (p) => { pose = p; T += 1000 / 30; sess.frame({ captureTime: T }); };
   if (only === "colocar") { for (let i = 0; i < 12; i++) step(kind === "squat" ? squat(175) : curl(0)); return { sess, stage: sess.stage, close: () => document.querySelector('#cam [data-c="close"]')?.click() }; }
