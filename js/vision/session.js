@@ -12,7 +12,7 @@
 // 7. Tiempo real: la figura se dibuja a la frecuencia de la pantalla (60 Hz) con predicción a partir de los dos
 //    últimos fotogramas analizados (compensa la latencia del modelo), coloreada por fase (excéntrica, estiramiento,
 //    concéntrica, arriba), con avisos de tempo y profundidad, y fuerza y potencia por repetición (Newton + Winter).
-import { upFromAccel, upFromOrientation, upInImageFrom, levelFrom, bestSide, joints, statureFrom, posture, height, BONES } from "./geometry.js";
+import { upFromAccel, upFromOrientation, upInImageFrom, levelFrom, bestSide, joints, statureFrom, posture, height, handCenter, BONES } from "./geometry.js";
 import { RepCounter } from "./reps.js";
 import { detect, Voter, exFor } from "./classify.js";
 import { recommend, checkLevel, checkFraming, viewFrom, estimateDistance, checkLight } from "./placement.js";
@@ -74,10 +74,10 @@ const CHAIN = { muneca: [[11, 13], [13, 15], [12, 14], [14, 16]], cadera: [[23, 
 const rr = (g, x, y, w, h, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); };
 
 export class VisionSession {
-  constructor({ ex, extra = [], rirTarget = 1, candidates = [], personal = {}, modelo = null, altura = 1.75, calidad = "full", kg = 0, bw = 75, on = {} }) {
+  constructor({ ex, extra = [], rirTarget = 1, candidates = [], personal = {}, modelo = null, altura = 1.75, calidad = "full", kg = 0, bw = 75, imagen = true, on = {} }) {
     this.p = profile(ex || "", extra); this.ex = ex; this.extra = extra; this.rirTarget = rirTarget; this.candidates = candidates; this.personal = personal; this.modelo = modelo; this.altura = altura; this.calidad = calidad; this.on = on;
     const row = LIB.find((e) => e[0] === ex) || extra.find((e) => e[0] === ex) || []; this.uni = row[5] === 1; this.nDb = row[5] === 1 ? 1 : 2; this.kg = kg || 0; this.bw = bw || 75;
-    this.phases = new PhaseTracker(); this.phaseState = null;
+    this.phases = new PhaseTracker(); this.phaseState = null; this.showImage = imagen !== false;
     this.rec = recommend(this.p.pattern); this.grav = new Gravity(); this.stage = "inicio"; this.reps = []; this.frames = []; this.okSince = null; this.scaleS = []; this.scale = 1; this.lastTs = 0; this.fps = 0; this.vis = []; this.trailPx = []; this.detected = null; this.advice = null;
     this.measure = new Measure(this.p, { altura }); this.smI = new LandmarkSmoother({ minCutoff: 1.0, beta: 0.5 }); this.smW = new LandmarkSmoother({ minCutoff: 1.0, beta: 0.4 }); this.voter = new Voter();
     this.light = null; this.nFrames = 0; this.lowFpsSince = null; this.distS = [];
@@ -228,9 +228,27 @@ export class VisionSession {
     const c = this.canvas, g = this.ctx; const dpr = Math.min(2, window.devicePixelRatio || 1); const W = c.clientWidth * dpr, H = c.clientHeight * dpr;
     if (!W || !H) return;
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    const bg = g.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, Math.max(W, H) * 0.7); bg.addColorStop(0, "#161618"); bg.addColorStop(1, "#000"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
     let fw = W, fh = W / aspect; if (fh > H) { fh = H; fw = H * aspect; } const ox = (W - fw) / 2, oy = (H - fh) / 2;
-    g.strokeStyle = "rgba(255,255,255,0.07)"; g.lineWidth = 1 * dpr; rr(g, ox + 0.5, oy + 0.5, fw - 1, fh - 1, 18 * dpr); g.stroke();
+    const v = this.video; const img = this.showImage && v && v.readyState >= 2 && v.videoWidth;
+    if (img) {
+      // Tu imagen en vivo (solo en pantalla: no se guarda ni sale del móvil). Detrás, la misma imagen a pantalla
+      // completa y atenuada rellena las bandas; delante, la imagen entera para que la figura coincida al píxel.
+      const sc = Math.max(W / v.videoWidth, H / v.videoHeight); const cw = v.videoWidth * sc, ch = v.videoHeight * sc;
+      g.save(); if (this.front) { g.translate(W, 0); g.scale(-1, 1); }
+      g.globalAlpha = 0.3; g.drawImage(v, (W - cw) / 2, (H - ch) / 2, cw, ch); g.globalAlpha = 1;
+      g.drawImage(v, this.front ? W - ox - fw : ox, oy, fw, fh); g.restore();
+      g.fillStyle = "rgba(0,0,0,0.22)"; g.fillRect(0, 0, W, H);
+      const t = g.createLinearGradient(0, 0, 0, H); t.addColorStop(0, "rgba(0,0,0,0.55)"); t.addColorStop(0.22, "rgba(0,0,0,0)"); t.addColorStop(0.7, "rgba(0,0,0,0)"); t.addColorStop(1, "rgba(0,0,0,0.65)"); g.fillStyle = t; g.fillRect(0, 0, W, H);
+    } else {
+      const bg = g.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, Math.max(W, H) * 0.7); bg.addColorStop(0, "#161618"); bg.addColorStop(1, "#000"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      g.strokeStyle = "rgba(255,255,255,0.07)"; g.lineWidth = 1 * dpr; rr(g, ox + 0.5, oy + 0.5, fw - 1, fh - 1, 18 * dpr); g.stroke();
+    }
+    // Guía de encuadre durante la colocación: dónde debe quedar tu cuerpo.
+    if (this.stage === "colocar") {
+      const lying = this.rec && this.rec.orientacion === "horizontal"; const gw = lying ? fw * 0.84 : Math.min(fw * 0.6, fh * 0.42), gh = lying ? fh * 0.46 : fh * 0.84;
+      const gx = ox + (fw - gw) / 2, gy = oy + (fh - gh) / 2 + (lying ? fh * 0.06 : 0); const okF = this.status && this.status.framing && this.status.framing.ok;
+      g.setLineDash(okF ? [] : [10 * dpr, 10 * dpr]); g.lineWidth = (okF ? 3 : 2) * dpr; g.strokeStyle = okF ? "rgba(244,244,245,0.9)" : "rgba(244,244,245,0.55)"; rr(g, gx, gy, gw, gh, 28 * dpr); g.stroke(); g.setLineDash([]);
+    }
     if (!lms) { this.trailPx = []; return; }
     const P = (p) => [ox + (this.front ? 1 - p.x : p.x) * fw, oy + p.y * fh]; const vis = (i) => lms[i].visibility ?? 1;
     // Suelo bajo los pies
@@ -262,7 +280,7 @@ export class VisionSession {
     }
     // Punto seguido y su estela
     const idx = { muneca: 15 + sI, tobillo: 27 + sI }[this.p.track];
-    const tp = idx != null ? lms[idx] : this.p.track === "cadera" ? { x: (lms[23].x + lms[24].x) / 2, y: (lms[23].y + lms[24].y) / 2 } : { x: (lms[11].x + lms[12].x) / 2, y: (lms[11].y + lms[12].y) / 2 };
+    const tp = this.p.track === "muneca" ? handCenter(lms, this.side || "I", 0.08) : idx != null ? lms[idx] : this.p.track === "cadera" ? { x: (lms[23].x + lms[24].x) / 2, y: (lms[23].y + lms[24].y) / 2 } : { x: (lms[11].x + lms[12].x) / 2, y: (lms[11].y + lms[12].y) / 2 };
     const tc = pc || "#FF453A"; const [tx, ty] = P(tp); this.trailPx.push([tx, ty, tc]); if (this.trailPx.length > 90) this.trailPx.shift();
     for (let i = 1; i < this.trailPx.length; i++) { const [x1, y1] = this.trailPx[i - 1], [x2, y2, c2] = this.trailPx[i]; g.globalAlpha = (0.75 * i) / this.trailPx.length; g.strokeStyle = c2; g.lineWidth = 3.5 * dpr; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
     g.globalAlpha = 0.28; g.fillStyle = tc; g.beginPath(); g.arc(tx, ty, 17 * dpr, 0, 7); g.fill(); g.globalAlpha = 1; g.fillStyle = tc; g.beginPath(); g.arc(tx, ty, 8 * dpr, 0, 7); g.fill();

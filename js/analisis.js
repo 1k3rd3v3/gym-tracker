@@ -1,4 +1,4 @@
-// Análisis: fatiga por tejido, predictor de mesetas, curvas de fuerza y VBT, fuerza (Kalman), volumen, cuerpo e historial.
+// Análisis: progreso (fuerza, volumen, cuerpo), recuperación (fatiga por tejido y mesetas), técnica (curvas y velocidad) e historial.
 import { BANCA, GRUPOS, VOL, MEDIDAS, FFMI_TBL, FFMI_LIMITS } from "./data.js";
 import * as A from "./algo.js";
 import { db } from "./db.js";
@@ -7,13 +7,26 @@ import { $, $$, esc, fmt, kg, kgn, sign, date, openSheet, closeSheet, confirmShe
 import { fatigaTab, mesetaTab, curvasTab } from "./ciencia.js";
 import { syncDot } from "./hoy.js";
 
-const TABS = [["fatiga", "Fatiga"], ["meseta", "Meseta"], ["curvas", "Curvas y velocidad"], ["fuerza", "Fuerza"], ["volumen", "Volumen"], ["cuerpo", "Cuerpo"], ["historial", "Historial"]];
+// Cuatro secciones claras: Progreso (fuerza, volumen y cuerpo), Recuperación (fatiga por tejido y mesetas),
+// Técnica (curvas de fuerza y velocidad con la cámara) e Historial. Las rutas antiguas siguen funcionando.
+const TABS = [["progreso", "Progreso"], ["recuperacion", "Recuperación"], ["tecnica", "Técnica"], ["historial", "Historial"]];
+const OLD = { fatiga: "recuperacion", meseta: "recuperacion", curvas: "tecnica", fuerza: "progreso", volumen: "progreso", cuerpo: "progreso" };
+const PG = [["fuerza", "Fuerza"], ["volumen", "Volumen"], ["cuerpo", "Cuerpo"]];
 const PER = { "3M": 92, "6M": 183, "1A": 366, Todo: 99999 };
+const merge = (...bs) => ({ html: bs.map((x) => x.html).join(""), after: () => bs.forEach((x) => x.after && x.after()) });
 view("analisis", () => {
-  const t = TABS.some(([k]) => k === S.sub) ? S.sub : (S.tab.prog || "fatiga"); S.tab.prog = t;
-  const body = { fatiga: fatigaTab, meseta: mesetaTab, curvas: curvasTab, fuerza, volumen, cuerpo, historial }[t]();
-  return { html: `${appbar("Análisis", "Lo que dicen tus datos y tu cuerpo", { actions: syncDot() })}<div class="tabs" role="tablist" aria-label="Secciones de análisis">${TABS.map(([k, v]) => `<button role="tab" data-act="gtab" data-t="${k}" aria-selected="${k === t}">${v}</button>`).join("")}</div>${body.html}`, after: body.after };
+  let t = S.sub; if (OLD[t]) { if (OLD[t] === "progreso") S.tab.pg = t; S.tab.anchor = t; t = OLD[t]; }
+  t = TABS.some(([k]) => k === t) ? t : S.tab.prog && TABS.some(([k]) => k === S.tab.prog) ? S.tab.prog : "progreso"; S.tab.prog = t;
+  let body;
+  if (t === "progreso") { const pg = PG.some(([k]) => k === S.tab.pg) ? S.tab.pg : "fuerza"; const inner = { fuerza, volumen, cuerpo }[pg](); body = { html: `<div class="seg" style="margin-top:12px" role="group" aria-label="Progreso">${PG.map(([k, v]) => `<button data-act="pgtab" data-t="${k}" aria-pressed="${k === pg}">${v}</button>`).join("")}</div>${inner.html}`, after: inner.after }; }
+  else if (t === "recuperacion") { const f = fatigaTab(), m = mesetaTab(); body = merge(f, { html: `<div id="aMeseta" class="sec-break"><h2>Predictor de mesetas</h2></div>` }, m); }
+  else if (t === "tecnica") body = curvasTab();
+  else body = historial();
+  const anchor = S.tab.anchor; S.tab.anchor = null;
+  return { html: `${appbar("Análisis", { progreso: "Cómo avanzas", recuperacion: "Cómo te recuperas y cuándo descargar", tecnica: "Dónde frenas y a qué velocidad", historial: "Tus entrenos" }[t], { actions: syncDot() })}<div class="tabs" role="tablist" aria-label="Secciones de análisis">${TABS.map(([k, v]) => `<button role="tab" data-act="gtab" data-t="${k}" aria-selected="${k === t}">${v}</button>`).join("")}</div>${body.html}`,
+    after: () => { body.after && body.after(); if (anchor === "meseta") { const e = document.getElementById("aMeseta"); if (e) e.scrollIntoView({ block: "start" }); } } };
 });
+on("pgtab", (el) => { S.tab.pg = el.dataset.t; render(); });
 on("gtab", (el) => { S.tab.prog = el.dataset.t; S.sub = null; history.replaceState(null, "", "#analisis/" + el.dataset.t); render(); });
 on("per", (el) => { S.tab.per = el.dataset.p; render(); });
 const perChips = () => { const p = S.tab.per || "6M"; return `<div class="seg" style="margin-top:10px">${Object.keys(PER).map((k) => `<button data-act="per" data-p="${k}" aria-pressed="${k === p}">${k}</button>`).join("")}</div>`; };

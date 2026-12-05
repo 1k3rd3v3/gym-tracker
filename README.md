@@ -15,7 +15,7 @@ App web instalable (PWA) de **hipertrofia** para atletas avanzados que entrenan 
 
   Con ellos ajusta las series, el RIR, la carga y las variantes de las próximas sesiones.
 - **Predictor de mesetas:** analiza 6 semanas de fuerza, volumen e intensidad con una tendencia con curvatura, un modelo fitness–fatiga ajustado a ti y varias señales. Predice cuándo te estancarás y programa la descarga.
-- **Cámara (visión artificial):** MediaPipe Pose convierte tu cuerpo en una figura de líneas; nunca se muestra ni guarda la imagen. Con esa figura:
+- **Cámara (visión artificial):** te ves en vivo con la figura de MediaPipe Pose encima (o solo la figura, si lo prefieres); la imagen no se guarda ni sale del móvil. En 3 pasos (colócate con una guía, haz la serie, revisa el resultado):
   - mide el recorrido y la velocidad de cada repetición fusionando la imagen y el 3D, con filtro de Kalman y suavizado RTS, escala por tus segmentos y huesos rígidos,
   - en tiempo real: detecta la fase (bajando, estiramiento, subiendo, arriba) y colorea la figura, marca el tempo de la bajada y la profundidad, y avisa si bajas demasiado rápido o te quedas corto,
   - calcula fuerza y potencia de cada repetición (F = m·(g + a) con la masa de la carga y de tus segmentos según Winter) y el RPE automático (10 − RIR estimado por la velocidad),
@@ -25,6 +25,8 @@ App web instalable (PWA) de **hipertrofia** para atletas avanzados que entrenan 
   - guía la colocación del móvil con una regla de nivel y comprobaciones de encuadre, vista y luz, y registra su ángulo y posición,
   - autorregula por velocidad: te dice cuándo parar o bajar el peso, con matices.
 - **Curvas de fuerza:** detecta en qué punto del movimiento fallas, ya sea con la cámara o marcándolo a mano, y te propone variantes biomecánicas para esa zona.
+- **Plan:** tu semana día a día (hecho, hoy, previsto, descanso), tu bloque con qué cambia esta semana y cuándo toca descarga, tu objetivo y tu rutina; el detalle, a un toque.
+- **Análisis:** cuatro secciones: progreso, recuperación, técnica e historial.
 - **Entreno:**
   - modo a pantalla completa con calentamiento, superseries y descanso,
   - carga por filtro de Kalman serie a serie,

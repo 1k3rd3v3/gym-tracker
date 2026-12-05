@@ -63,6 +63,8 @@ const VIEWS = {}; const ACTS = {};
 const LEGACY = { inicio: "hoy", progreso: "analisis", plan: "entreno", mas: "perfil" };
 export const view = (name, fn) => (VIEWS[name] = fn);
 export const on = (name, fn) => (ACTS[name] = fn);
+// Lanza una acción registrada desde código (p. ej. «Empezar este entreno» desde una hoja).
+export const act = (name, el = document.body, ds = {}) => (ACTS[name] ? ACTS[name](el, ds) : null);
 export function route() {
   let [v, sub] = (location.hash.slice(1) || "hoy").split("/");
   if (LEGACY[v]) { v = LEGACY[v]; history.replaceState(null, "", "#" + v + (sub ? "/" + sub : "")); }

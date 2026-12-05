@@ -65,13 +65,19 @@ function drawWk(top) {
   const sc = wkEl().scrollTop;
   wkEl().innerHTML = `<div class="bgfx" aria-hidden="true"><i></i><i></i><b class="grain"></b></div><div class="in-wk">
     <div class="wk-top"><button class="icon-btn" data-w="min" aria-label="Minimizar entreno">${ICON.down}</button>
-      <div class="ttl"><b>${esc(d.dia)}</b><span class="num">${mins} min · ${done}/${tot} series${d.mult !== 1 ? ` · carga ${d.mult > 1 ? "+" : "−"}${Math.round(Math.abs(d.mult - 1) * 100)} %` : ""}${d.deload ? " · descarga" : ""}</span></div>
+      <div class="ttl"><b>${esc(d.dia)}</b><span class="num">${mins < 180 ? mins + " min" : "Empezado el " + esc(date(d.fecha, { weekday: "short", day: "numeric" }))} · ${done}/${tot} series${d.mult !== 1 ? ` · carga ${d.mult > 1 ? "+" : "−"}${Math.round(Math.abs(d.mult - 1) * 100)} %` : ""}${d.deload ? " · descarga" : ""}</span></div>
       <button class="btn sm" data-w="finish">Terminar</button></div>
     <div class="progress" aria-label="Progreso del entreno"><i style="width:${tot ? (done / tot) * 100 : 0}%"></i></div>
     <nav class="pager" aria-label="Ejercicios">${d.ex.map((e, i) => `<button data-w="go" data-i="${i}" class="${!left(e) ? "done" : ""}" aria-current="${i === d.cur}" aria-label="${esc(e.ex)}">${!left(e) && e.done.length ? ICON.check.replace("<svg", '<svg width="16" height="16"') : esc(e.lbl)}</button>`).join("")}<button data-w="add" aria-label="Añadir ejercicio">${ICON.plus.replace("<svg", '<svg width="18" height="18"')}</button></nav>
     ${exBlock(d, d.cur)}
+    ${actBar(d, d.cur)}
   </div>`;
   if (top) wkEl().scrollTop = 0; else wkEl().scrollTop = sc;
+}
+// Barra de acción fija abajo (zona del pulgar): medir con la cámara o anotar la serie.
+function actBar(d, i) {
+  const e = d.ex[i]; if (!e || (e.done.length >= e.series && !e.extra)) return "";
+  return `<div class="wk-act"><button class="btn sec" data-w="cam" aria-label="Medir la serie con la cámara">${ICON.cam}<span>Cámara</span></button><button class="btn" data-w="log">${ICON.check} Serie hecha</button></div>`;
 }
 function exBlock(d, i) {
   const e = d.ex[i]; const inf = info(e.ex) || []; const n = e.done.length; const complete = n >= e.series;
@@ -90,7 +96,7 @@ function exBlock(d, i) {
       <div class="grid2"><div class="stepper md"><button data-w="kg" data-d="-1" aria-label="Menos peso">−</button><div class="v"><b id="inKg">${kgn(e.inp.kg)}</b><small>kg</small></div><button data-w="kg" data-d="1" aria-label="Más peso">+</button></div>
         <div class="stepper md"><button data-w="reps" data-d="-1" aria-label="Menos repeticiones">−</button><div class="v"><b id="inReps">${e.inp.reps}</b><small>reps</small></div><button data-w="reps" data-d="1" aria-label="Más repeticiones">+</button></div></div>
       <div class="field"><span>Reps que te quedaban (RIR)</span><div class="rirs">${[0, 1, 2, 3, 4].map((v) => `<button data-w="rir" data-v="${v}" aria-pressed="${v === e.inp.rir}">${v}${v === 4 ? "+" : ""}</button>`).join("")}</div></div>
-      <div class="grid2"><button class="btn sec" data-w="cam">${ICON.cam} Cámara</button><button class="btn" data-w="log" aria-label="Serie hecha">${ICON.check} Hecha</button></div></div>` : "";
+      </div>` : "";
   const todo = []; for (let j = n + 1; j < e.series; j++) todo.push(`<div class="setrow todo"><span class="n">${j + 1}</span><span class="v">${e.next ? kgn(e.next) : "—"}<small>kg</small></span><span class="v">${e.tgt}<small>reps</small></span><span class="xs muted">RIR ${e.rir}</span><span class="ok"></span></div>`);
   const nextIdx = d.ex.findIndex((x, j) => j > i && left(x)); const anyLeft = d.ex.some(left);
   const notes = [e.adj, e.nota && esc(e.nota), e.planNota && `<b>${esc(e.fase)}.</b> ${esc(e.planNota)}`].filter(Boolean);
@@ -218,7 +224,7 @@ function startRest(secs, idx) {
 }
 export function drawRest() {
   let host = $("#rest"); if (!host) { host = document.createElement("div"); host.id = "rest"; document.body.appendChild(host); }
-  clearTimeout(tickT); const r = S.draft && S.draft.rest;
+  clearTimeout(tickT); const r = S.draft && S.draft.rest; document.body.classList.toggle("resting", !!r);
   if (!r) { host.innerHTML = ""; return; }
   host.innerHTML = `<div class="restbar ${S.ui.wk ? "" : "docked"}" role="timer" aria-label="Descanso"><div class="tm" id="rTm">0:00</div><div class="nx">Siguiente<b>${esc(r.label)}</b></div>
     <div class="ctl"><button data-r="-15" aria-label="Quitar 15 segundos">−15</button><button data-r="15" aria-label="Añadir 15 segundos">+15</button><button class="go" data-r="skip">Ya</button></div><div class="bar"><i id="rBar"></i></div></div>`;
@@ -237,7 +243,7 @@ function restDone() {
   if (S.cfg.vibrar) vibrate([300, 120, 300, 120, 300]);
   beep();
   if (document.hidden && !r.notified && navigator.serviceWorker && navigator.serviceWorker.controller && "Notification" in window && Notification.permission === "granted") { navigator.serviceWorker.controller.postMessage({ type: "rest-done", body: r.label }); r.notified = true; }
-  S.draft.rest = null; saveDraft();
+  S.draft.rest = null; saveDraft(); document.body.classList.remove("resting");
   const host = $("#rest"); if (host) host.innerHTML = `<div class="restbar go-now ${S.ui.wk ? "" : "docked"}" role="status"><div class="tm">¡Vamos!</div><div class="nx">Toca serie<b>${esc(r.label)}</b></div><div class="ctl"><button class="go" data-r="close">OK</button></div></div>`;
   clearTimeout(doneT); doneT = setTimeout(() => { if (!(S.draft && S.draft.rest)) { const h = $("#rest"); if (h) h.innerHTML = ""; } }, 6000);
   if (S.ui.wk) drawWk();
@@ -246,7 +252,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("#rest [data-r]"); if (!b) return; const v = b.dataset.r; const r = S.draft && S.draft.rest;
   if (v === "close") { $("#rest").innerHTML = ""; return; }
   if (!r) return;
-  if (v === "skip") { S.draft.rest = null; saveDraft(); $("#rest").innerHTML = ""; return; }
+  if (v === "skip") { S.draft.rest = null; saveDraft(); $("#rest").innerHTML = ""; document.body.classList.remove("resting"); return; }
   r.end += Number(v) * 1000; r.total = Math.max(1, r.total + Number(v)); saveDraft(); tick();
 });
 let actx = null;

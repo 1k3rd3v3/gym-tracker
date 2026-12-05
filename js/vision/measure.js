@@ -10,7 +10,7 @@
 //   quieto antes de la serie. En la práctica la imagen es 2–4 veces menos ruidosa: la velocidad sale mucho más limpia.
 // · Huesos rígidos: la longitud de cada hueso se calibra (mediana) y en cada fotograma se respeta, corrigiendo
 //   solo la profundidad, que es lo que el modelo estima peor. Los ángulos articulares dejan de «temblar».
-import { LM, height, mid, dist, trackHeight } from "./geometry.js";
+import { LM, height, mid, dist, trackHeight, handCenter } from "./geometry.js";
 import { noiseSigma } from "./filters.js";
 
 const med = (a) => { const s = a.filter((x) => x != null && isFinite(x)).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
@@ -34,6 +34,7 @@ export function scaleSample(lms, w, aspect) {
 export function trackImagePoint(lms, track, side) {
   if (track === "cadera") return mid(lms[23], lms[24]);
   if (track === "hombro") return mid(lms[11], lms[12]);
+  if (track === "muneca") return handCenter(lms, side, 0.08) || mid(lms[15], lms[16]);
   const p = lms[LM[track + side]]; return p || mid(lms[LM[track + "I"]], lms[LM[track + "D"]]);
 }
 // Altura en la imagen (unidades de alto de imagen) sobre la vertical real proyectada en el plano de la cámara.

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { RepCounter } from "../js/vision/reps.js";
 import { detect } from "../js/vision/classify.js";
-import { upInImage, upInImageFrom, upFromAccel, levelFrom, height, trackPoint, trackHeight, joints, statureFrom } from "../js/vision/geometry.js";
+import { upInImage, upInImageFrom, upFromAccel, levelFrom, height, trackPoint, trackHeight, joints, statureFrom, handCenter } from "../js/vision/geometry.js";
 import { checkFraming, viewFrom, recommend } from "../js/vision/placement.js";
 import { setCurve, repCurve } from "../js/science/curves.js";
 import { profile } from "../js/science/profiles.js";
@@ -152,6 +152,16 @@ t("técnica: balanceo, asimetría, parcial y bajada rápida", () => {
   const clean = analyzeRep({ rom: 0.5, eccDur: 1.8, pausaAbajo: 0.3, conDur: 1, tpv: 0.5, aux: aux(20, (u) => ({ t: u, tr: 4, knee: 176, wl: u * 0.5, wr: u * 0.5, vl: 0.9, vr: 0.9 })) }, { pattern: "curl", romRef: 0.5 });
   assert.equal(clean.length, 0, JSON.stringify(clean));
   const sm = summarizeTechnique([{ faltas: f }, { faltas: [] }]); assert.equal(sm.limpias, 1); assert.ok(sm.consejo);
+});
+t("punto medido = centro de la mano (donde va la mancuerna), con respaldo en la muñeca", () => {
+  // Curl: el codo gira y la mano (8 cm más allá de la muñeca) describe un arco mayor que la muñeca.
+  const at = (deg) => { const r = (deg * Math.PI) / 180; const E = { x: 0, y: 0, z: 0 }; const W = { x: 0.26 * Math.sin(r), y: 0.26 * Math.cos(r), z: 0, visibility: 0.95 };
+    const H = (d, dz) => ({ x: (0.26 + d) * Math.sin(r), y: (0.26 + d) * Math.cos(r), z: dz, visibility: 0.9 }); const w = Array.from({ length: 33 }, () => ({ x: 5, y: 5, z: 5, visibility: 0.9 })); w[13] = E; w[15] = W; w[17] = H(0.09, 0.02); w[19] = H(0.09, -0.02); return w; };
+  const up = [0, -1, 0]; const h = (deg, f) => height(f(at(deg)), up);
+  const dHand = h(30, (w) => handCenter(w, "I")) - h(150, (w) => handCenter(w, "I")), dWrist = h(30, (w) => w[15]) - h(150, (w) => w[15]);
+  assert.ok(dHand / dWrist > 1.15 && dHand / dWrist < 1.3, "mano/muñeca " + (dHand / dWrist).toFixed(2));
+  const bad = at(90); bad[17] = { x: 3, y: 3, z: 3, visibility: 0.9 }; assert.equal(handCenter(bad, "I"), bad[15], "dedos imposibles → muñeca");
+  const hid = at(90); hid[19].visibility = 0.2; assert.equal(handCenter(hid, "I"), hid[15], "dedos ocultos → muñeca");
 });
 t("detector: aprende de tus series y el votante estabiliza", () => {
   const F = features(bench.slice(0, 160)); const model = learn(learn({}, F, "press_h"), F, "press_h"); assert.equal(model.press_h.length, 2);

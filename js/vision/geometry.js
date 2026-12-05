@@ -54,10 +54,20 @@ export function joints(w, side) {
   };
 }
 
+// Centro de la mano (muñeca, índice y meñique): es donde va la mancuerna. En un curl la mano describe un arco mayor
+// que la muñeca (≈ +25 % de velocidad), así que medir la mano es medir la carga. Si los dedos no se ven bien o están
+// lejos de la muñeca (error del modelo), se usa la muñeca.
+export function handCenter(pts, side, maxD = 0.16) {
+  const w = pts[side === "I" ? 15 : 16]; if (!w) return null;
+  const f = [pts[side === "I" ? 17 : 18], pts[side === "I" ? 19 : 20]].filter((p) => p && (p.visibility ?? 1) > 0.5 && Math.hypot(p.x - w.x, p.y - w.y, (p.z || 0) - (w.z || 0)) < maxD);
+  if (f.length < 2) return w;
+  return { x: (w.x + f[0].x + f[1].x) / 3, y: (w.y + f[0].y + f[1].y) / 3, z: ((w.z || 0) + (f[0].z || 0) + (f[1].z || 0)) / 3, visibility: w.visibility };
+}
 // Altura de un punto sobre la vertical (m). «track» admite muneca/cadera/hombro/tobillo (lado o media).
 export function trackPoint(w, track, side) {
   if (track === "cadera") return mid(w[23], w[24]);
   if (track === "hombro") return mid(w[11], w[12]);
+  if (track === "muneca") return handCenter(w, side, 0.16) || mid(w[15], w[16]);
   return P(w, track, side) || mid(w[LM[track + "I"]], w[LM[track + "D"]]);
 }
 export const height = (p, up) => p.x * up[0] + p.y * up[1] + p.z * up[2];

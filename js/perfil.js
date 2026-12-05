@@ -34,7 +34,7 @@ view("perfil", () => {
       ${li("perfil/ciencia", "help", "La ciencia detrás", "Modelos, fuentes y en qué se diferencia")}
     </div></section>
     ${section("Apariencia", `<div class="seg" role="group" aria-label="Tema">${[["auto", "Automático"], ["light", "Claro"], ["dark", "Oscuro"]].map(([k, v]) => `<button data-act="settheme" data-t="${k}" aria-pressed="${k === t}">${v}</button>`).join("")}</div>`)}
-    <p class="xs dim" style="text-align:center;margin-top:26px">Gym Tracker · v3.2</p>`;
+    <p class="xs dim" style="text-align:center;margin-top:26px">Gym Tracker · v3.3</p>`;
   return { html };
 });
 on("settheme", async (el) => { applyTheme(el.dataset.t); await saveCfg({ tema: el.dataset.t }); render(); });
@@ -98,7 +98,7 @@ const PAGES = {
   camara() {
     const q = S.cfg.visionCalidad || "full";
     const html = `${appbar("Cámara y velocidad", "", { back: true })}
-      <section class="section"><div class="note"><b>Privacidad:</b> la imagen nunca se muestra, guarda ni envía. MediaPipe Pose convierte tu cuerpo en 33 puntos dentro del móvil y solo ves una figura de líneas.</div></section>
+      <section class="section"><div class="note"><b>Privacidad:</b> te ves en pantalla con la figura encima para colocarte bien, pero la imagen no se guarda ni sale del móvil: MediaPipe Pose la convierte en 33 puntos dentro del propio móvil. Con el botón del ojo puedes ver solo la figura.</div></section>
       ${section("Modelo de pose", `<div class="seg" role="group" aria-label="Precisión del modelo"><button data-act="vq" data-v="lite" aria-pressed="${q === "lite"}">Rápido</button><button data-act="vq" data-v="full" aria-pressed="${q === "full"}">Preciso</button></div><p class="xs muted" style="margin:6px 4px 0;line-height:1.5">«Preciso» mide mejor la velocidad; usa «Rápido» si tu móvil va a menos de 20 fotogramas por segundo.</p>`)}
       ${section("Dónde poner el móvil", `<div class="card stack sm" style="line-height:1.55"><div><b>Tumbado o inclinado en banco</b> (press, aperturas, pullover, hip thrust): de lado, móvil en horizontal, a la altura del banco y a 2–3 m.</div><div><b>De pie o sentado</b> (sentadilla, zancada, peso muerto rumano, curl, press militar): de lado, móvil en vertical, a la altura de la cadera y a 2,5–3,5 m.</div><div><b>Elevaciones laterales y encogimientos</b>: de frente.</div><div>La app comprueba el nivel con el giroscopio (regla), el encuadre, la vista y que el móvil esté quieto, y guarda la colocación con cada serie para que las velocidades sean comparables.</div></div>`)}
       <section class="section"><button class="btn block" data-act="camtest2">${ICON.cam} Probar la cámara</button></section>`;

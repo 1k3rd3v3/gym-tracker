@@ -32,12 +32,22 @@ function frameOf(cam, aspect) {
   const hx = (cam[23].x + cam[24].x) / 2, hy = (cam[23].y + cam[24].y) / 2, hz = (cam[23].z + cam[24].z) / 2;
   const img = cam.map((p) => ({ x: 0.5 + p.x / (K * aspect) + 0.0015 * gs(), y: 0.86 + p.y / K + 0.0015 * gs(), z: 0, visibility: 0.95 }));
   const wl = cam.map((p) => ({ x: p.x - hx + 0.01 * gs(), y: p.y - hy + 0.01 * gs(), z: p.z - hz + 0.02 * gs(), visibility: 0.95 }));
-  return { landmarks: [img], worldLandmarks: [wl] };
+  frameOf.last = img; return { landmarks: [img], worldLandmarks: [wl] };
 }
 
-export async function run(kind = "squat", { reps = 4, swing = 0, fin = true, mid = null } = {}) {
+export async function run(kind = "squat", { reps = 4, swing = 0, fin = true, mid = null, only = null } = {}) {
   const cv = Object.assign(document.createElement("canvas"), { width: 720, height: 1280 }); const g = cv.getContext("2d");
-  const paint = setInterval(() => { g.fillStyle = "#777"; g.fillRect(0, 0, 720, 1280); g.fillStyle = "#888"; g.fillRect(Math.random() * 10, 0, 5, 5); }, 33);
+  // Vídeo falso: una «sala» con degradado y una silueta que sigue a la figura sintética (para comprobar que la figura
+  // dibujada encima coincide con la persona del vídeo).
+  let lastImg = null;
+  const paint = setInterval(() => {
+    const bg = g.createLinearGradient(0, 0, 0, 1280); bg.addColorStop(0, "#5b5f66"); bg.addColorStop(0.62, "#3d4046"); bg.addColorStop(0.63, "#2a2b2e"); bg.addColorStop(1, "#1d1e20"); g.fillStyle = bg; g.fillRect(0, 0, 720, 1280);
+    g.fillStyle = "rgba(255,255,255,0.05)"; for (let i = 0; i < 6; i++) g.fillRect(60 + i * 110, 120, 70, 520);
+    if (lastImg) { const P = (i) => [lastImg[i].x * 720, lastImg[i].y * 1280]; g.lineCap = "round"; g.strokeStyle = "#b08f7a"; g.lineWidth = 46;
+      for (const [a, b] of [[11, 12], [11, 23], [12, 24], [23, 24]]) { g.beginPath(); g.moveTo(...P(a)); g.lineTo(...P(b)); g.stroke(); }
+      g.lineWidth = 30; for (const [a, b] of [[11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28]]) { g.beginPath(); g.moveTo(...P(a)); g.lineTo(...P(b)); g.stroke(); }
+      g.fillStyle = "#b08f7a"; g.beginPath(); g.arc(...P(0), 34, 0, 7); g.fill(); g.fillStyle = "#222"; g.fillRect(P(15)[0] - 30, P(15)[1] - 12, 60, 24); }
+  }, 33);
   const stream = cv.captureStream(30); const gum = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = async () => stream;
   const sm = await import("../js/vision/session.js"); const st0 = sm.VisionSession.prototype.start; let sess = null;
   sm.VisionSession.prototype.start = async function (...a) { sess = this; this.loop = () => {}; return st0.apply(this, a); };
@@ -46,8 +56,9 @@ export async function run(kind = "squat", { reps = 4, swing = 0, fin = true, mid
   cam.openCamera({ ex, standalone: true, kg: kind === "squat" ? 22 : 14, onDone: (r) => { res = r; } });
   await new Promise((r) => setTimeout(r, 200)); document.querySelector('#cam [data-c="start"]').click();
   const t0 = Date.now(); while (!(sess && sess.stage === "colocar") && Date.now() - t0 < 30000) await new Promise((r) => setTimeout(r, 100));
-  const aspect = 720 / 1280; let pose = kind === "squat" ? squat(175) : curl(0); sess.lm = { detectForVideo: () => frameOf(pose, aspect) };
+  const aspect = 720 / 1280; let pose = kind === "squat" ? squat(175) : curl(0); sess.lm = { detectForVideo: () => { const r = frameOf(pose, aspect); lastImg = frameOf.last; return r; } };
   let T = performance.now() + 1000; const step = (p) => { pose = p; T += 1000 / 30; sess.frame({ captureTime: T }); };
+  if (only === "colocar") { for (let i = 0; i < 12; i++) step(kind === "squat" ? squat(175) : curl(0)); return { sess, stage: sess.stage, close: () => document.querySelector('#cam [data-c="close"]')?.click() }; }
   for (let i = 0; i < 70; i++) step(kind === "squat" ? squat(175) : curl(0));
   const truth = [];
   for (let r = 0; r < reps; r++) {

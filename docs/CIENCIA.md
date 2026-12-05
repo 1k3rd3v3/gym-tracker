@@ -63,7 +63,7 @@ Cada ejercicio tiene un perfil en `profiles.js` con su demanda neural, su suscep
 - **Decisión.** La descarga se programa si la pide el ejercicio objetivo o la mitad de los principales. Se guarda en los datos sincronizados y se puede cancelar o adelantar.
 
 ## 6. Visión artificial (`js/vision/`)
-- **Pose.** MediaPipe Pose Landmarker 1.2.3, modelo «full», funciona en el móvil ([documentación](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js)). Da 33 puntos 3D en metros centrados en la cadera. **No se muestra, guarda ni envía ninguna imagen**: solo se dibuja la figura.
+- **Pose.** MediaPipe Pose Landmarker 1.2.3, modelo «full», funciona en el móvil ([documentación](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js)). Da 33 puntos 3D en metros centrados en la cadera. La imagen **se ve solo en tu pantalla** (con la figura encima, o solo la figura) y **no se guarda ni se envía**.
 - **Vertical real.** Se usa la gravedad del acelerómetro (DeviceMotion), que no tiene bloqueo de cardán con el móvil en vertical. La regla de nivel indica la inclinación y el giro.
 - **Escala.** Se estima la estatura con el muslo y la pierna (≈ 49 % de la estatura, Drillis y Contini) y se compara con tu altura.
 - **Medida híbrida imagen + 3D (`measure.js`).** Los puntos de la imagen son mucho más precisos en el plano de la cámara que la profundidad 3D estimada. Con cámara lejana (proyección débil) cada segmento mide lo mismo en 3D que en la imagen salvo un factor: la mediana de esos cocientes da los metros por unidad de imagen, corregidos por tu altura y por la profundidad del lado medido. La altura del punto seguido se mide en el sistema fijo de la cámara y se fusiona con la 3D con pesos inversos a su ruido, que se mide mientras estás quieto antes de la serie (MAD de la segunda diferencia). En las pruebas con ruido realista la imagen sale unas 3 veces menos ruidosa (≈ 3 mm frente a ≈ 9 mm).
@@ -107,6 +107,9 @@ Cada ejercicio tiene un perfil en `profiles.js` con su demanda neural, su suscep
 - Para vincular otro dispositivo se usa un QR o un código.
 - La prueba de extremo a extremo está en `tests/sync.e2e.mjs`.
 - El token es de grano fino, limitado a ese repositorio con permiso Contents ([plantillas de token](https://github.blog/changelog/2025-08-26-template-urls-for-fine-grained-pats-and-updated-permissions-ui)), y se guarda solo en cada dispositivo.
+
+## 9 bis. Punto medido: la mano, no la muñeca
+En los ejercicios con mancuernas el punto medido es el centro de la mano (muñeca, índice y meñique), que es donde está la carga. En un curl la mano describe un arco ~20 % mayor que la muñeca, así que medir la muñeca subestimaría la velocidad de la mancuerna. Si los dedos no se ven (visibilidad < 0,5) o el modelo los sitúa imposiblemente lejos de la muñeca, se usa la muñeca.
 
 ## 10. Fases en tiempo real, cinética y RPE (`js/vision/phases.js`, `js/science/kinetics.js`)
 **Dirección de las fases.** Con pesos libres la resistencia es la gravedad. Por eso, en todos los patrones de la app:
